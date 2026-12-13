@@ -901,6 +901,21 @@ class ParserTest(unittest.TestCase):
         result = KIF.Parser.parse_str(TEST_KIF_81DOJO)
         self.assertEqual(result[0], TEST_KIF_81DOJO_RESULT)
 
+    def test_parse_special_moves(self):
+        # The second line is for white.
+        for special_move, win in [
+            ("投了", "b"),
+            ("千日手", "-"),
+            ("持将棋", "-"),
+            ("反則勝ち", "w"),
+            ("入玉勝ち", "w"),
+        ]:
+            with self.subTest(special_move):
+                kif_str = f"手合割：平手\n   1 ７六歩(77)   ( 0:01/00:00:01)\n   2 {special_move}   ( 0:01/00:00:01)\n"
+                result = KIF.Parser.parse_str(kif_str)
+                self.assertEqual(result[0]["moves"], ["7g7f"])
+                self.assertEqual(result[0]["win"], win)
+
     def test_parse_file(self):
         try:
             tempdir = tempfile.mkdtemp()
