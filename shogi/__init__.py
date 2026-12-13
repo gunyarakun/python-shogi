@@ -895,7 +895,6 @@ class Board:
     def was_check_by_dropping_pawn(self, move):
         # NOTE: We ignore the case "Saigo no shinpan" (by Koji Nuita, 1997)
         # We don't use is_checkmate() because it's slow due to generating all leagl moves
-        # And we don't consider suicide of a king.
 
         pawn_square = move.to_square
 
@@ -923,8 +922,17 @@ class Board:
             square = bit_scan(moves, square + 1)
 
         # Pieces besides king can capture the pawn?
-        if self.is_attacked_by(self.turn, pawn_square, PIECE_TYPES_WITHOUT_KING):
-            return False
+        # A pinned piece attacks the pawn but cannot capture it unless it moves along the pin,
+        # so make sure that the king is not attacked after the capture.
+        capturers = self.attacker_mask(self.turn, pawn_square) & ~self.piece_bb[KING]
+        from_square = bit_scan(capturers)
+        while from_square != -1 and from_square is not None:
+            self.push(Move(from_square, pawn_square))
+            can_capture = not self.was_suicide()
+            self.pop()
+            if can_capture:
+                return False
+            from_square = bit_scan(capturers, from_square + 1)
 
         return True
 
