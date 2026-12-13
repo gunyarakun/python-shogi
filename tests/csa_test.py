@@ -93,11 +93,11 @@ TEST_CSA_SUMMARY_WITH_PI = {
 
 
 class ParserTest(unittest.TestCase):
-    def parse_str_test(self):
+    def test_parse_str(self):
         result = CSA.Parser.parse_str(TEST_CSA)
         self.assertEqual(result[0], TEST_CSA_SUMMARY)
 
-    def parse_str_test_with_PI(self):
+    def test_parse_str_with_PI(self):
         result = CSA.Parser.parse_str(TEST_CSA_WITH_PI)
         self.assertEqual(result[0], TEST_CSA_SUMMARY_WITH_PI)
 
