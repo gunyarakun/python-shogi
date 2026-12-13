@@ -174,6 +174,33 @@ class BoardTestCase(unittest.TestCase):
         board.push(shogi.Move.from_usi("6b8b"))
         self.assertTrue(board.is_fourfold_repetition())
 
+    def test_null_move_keeps_transpositions(self):
+        board = shogi.Board()
+        board.push_usi("7g7f")
+        transpositions = dict(board.transpositions)
+
+        board.push(shogi.Move.null())
+        board.pop()
+        self.assertEqual(dict(board.transpositions), transpositions)
+
+    def test_is_fourfold_repetition_after_null_move(self):
+        board = shogi.Board("4k4/9/9/9/9/9/9/9/4K4 b - 1")
+
+        board.push(shogi.Move.null())
+        board.pop()
+
+        # Reach the same position as after the null move by losing a tempo.
+        for usi in ["5i4h", "5a5b", "4h4i", "5b5a", "4i5i"]:
+            board.push_usi(usi)
+        self.assertEqual(board.sfen().split()[:3], ["4k4/9/9/9/9/9/9/9/4K4", "w", "-"])
+        self.assertFalse(board.is_fourfold_repetition())
+
+        for _ in range(3):
+            for usi in ["5a5b", "5i5h", "5b5a", "5h5i"]:
+                self.assertFalse(board.is_fourfold_repetition())
+                board.push_usi(usi)
+        self.assertTrue(board.is_fourfold_repetition())
+
     def test_legal_moves_in(self):
         # https://github.com/gunyarakun/python-shogi/issues/3
         board = shogi.Board()
