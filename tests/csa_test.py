@@ -150,6 +150,37 @@ class ParserTest(unittest.TestCase):
         result = CSA.Parser.parse_str(TEST_CSA.split("%TORYO")[0])
         self.assertEqual(result[0], {**TEST_CSA_SUMMARY, "win": "-"})
 
+    def test_parse_str_win(self):
+        # White is to move at the end of the game.
+        for end_of_game, win in [
+            ("%TORYO", "b"),
+            ("%TORYO,T5", "b"),
+            ("%TIME_UP", "b"),
+            ("%KACHI", "w"),
+            ("%SENNICHITE", "-"),
+            ("%CHUDAN", "-"),
+            # The results of floodgate
+            ("%TORYO\n'summary:toryo:foo win:bar lose", "b"),
+            ("%TORYO\n'summary:abnormal:foo lose:bar win", "w"),
+            ("%KACHI\nT0\n'P1-KY\n'summary:kachi:foo lose:bar win\n'$END_TIME:2025/10/29 01:38:10", "w"),
+            ("%KACHI\n'summary:illegal kachi:foo win:bar lose", "b"),
+            ("%SENNICHITE\n'summary:sennichite:foo draw:bar draw", "-"),
+            ("'summary:uchifuzume:foo lose:bar win", "w"),
+            ("'summary:oute_sennichite:foo win:bar lose", "b"),
+            ("'summary:max_moves:foo draw:bar draw", "-"),
+            # Ignore the next game
+            ("%TORYO\n/\n'summary:toryo:foo lose:bar win", "b"),
+            # Not a result
+            ("'summary:foo\n%TORYO", "b"),
+        ]:
+            with self.subTest(end_of_game):
+                result = CSA.Parser.parse_str("PI\n+\n+7776FU\n" + end_of_game)
+                self.assertEqual(result[0]["win"], win)
+
+    def test_parse_str_floodgate_result_is_not_comment(self):
+        result = CSA.Parser.parse_str("PI\n+\n+7776FU\n'foo\n'summary:uchifuzume:foo lose:bar win")
+        self.assertEqual(result[0]["comments"], [["'foo"]])
+
     def test_parse_comment(self):
         board = shogi.Board()
         board.push_usi("2g2f")

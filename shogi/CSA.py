@@ -151,6 +151,10 @@ SERVER_MESSAGES = [
 
 
 class Parser:
+    # The result written by floodgate at the end of a game, e.g.
+    # 'summary:uchifuzume:black_name lose:white_name win
+    FLOODGATE_RESULT_RE = re.compile(r"'summary:[^:]+:.+ (win|lose|draw):.+ (win|lose|draw)\s*\Z")
+
     @staticmethod
     def parse_file(path):
         # Try UTF-8 first because UTF-8 text can be wrongly decoded as cp932.
@@ -219,12 +223,21 @@ class Parser:
         current_turn_str = None
         moves = []
         lose_color = None
+        floodgate_win = None
+        finished = False
         values = []
         pvs = []
         nodes = []
         comments = []
         for line in csa_str.split("\n"):
-            if line == "":
+            floodgate_result = Parser.FLOODGATE_RESULT_RE.match(line)
+            if floodgate_result:
+                floodgate_win = {"win": "b", "lose": "w", "draw": "-"}[floodgate_result.group(1)]
+            elif finished:
+                # Only the result of floodgate is read after the end of the game
+                if line == "/":
+                    break
+            elif line == "":
                 pass
             elif line[0] == "'":
                 # Currently just ignoring comments before the first move
@@ -266,15 +279,19 @@ class Parser:
                 # End of the game
                 if not board:
                     raise ValueError("Board infomation is not defined before a special move")
-                if line in ["%TORYO", "%TIME_UP", "%ILLEGAL_MOVE"]:
+                # Consumed time can be in the same line, e.g. %TORYO,T5
+                special_move = line.split(",")[0].rstrip()
+                if special_move in ["%TORYO", "%TIME_UP", "%ILLEGAL_MOVE"]:
                     lose_color = board.turn
-                elif line == "%+ILLEGAL_ACTION":
+                elif special_move == "%KACHI":
+                    lose_color = board.turn ^ 1
+                elif special_move == "%+ILLEGAL_ACTION":
                     lose_color = shogi.BLACK
-                elif line == "%-ILLEGAL_ACTION":
+                elif special_move == "%-ILLEGAL_ACTION":
                     lose_color = shogi.WHITE
 
                 # TODO: Support %MATTA etc.
-                break
+                finished = True
             elif line == "/":
                 raise ValueError("Dont support multiple matches in str")
             else:
@@ -285,7 +302,11 @@ class Parser:
                 board = shogi.Board(sfen)
             line_no += 1
 
-        if lose_color == shogi.BLACK:
+        if floodgate_win:
+            # It's more accurate than special moves, e.g. a player loses by %KACHI
+            # if the declaration is illegal.
+            win = floodgate_win
+        elif lose_color == shogi.BLACK:
             win = "w"
         elif lose_color == shogi.WHITE:
             win = "b"
