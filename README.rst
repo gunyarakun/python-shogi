@@ -209,6 +209,32 @@ Features
       3 投了 \r
       まで2手で後手の勝ち\r
 
+* Read CSAs with evaluation values, principal variations, the number of nodes and comments for each move. They are
+  written by floodgate, and defined in `CSA V3.0 <http://www2.computer-shogi.org/protocol/record_v3.html>`_.
+
+  .. code:: python
+
+      >>> import shogi.CSA
+
+      >>> csa = shogi.CSA.Parser.parse_str("""PI
+      ... +
+      ... +2726FU
+      ... '** 30 -8384FU +2625FU #1234
+      ... -8384FU
+      ... '*comment
+      ... %TORYO""")[0]
+
+      >>> csa['moves']
+      ['2g2f', '8c8d']
+      >>> csa['values'] # positive if black is better
+      [[30], []]
+      >>> csa['pvs']
+      [[['8c8d', '2f2e']], []]
+      >>> csa['nodes']
+      [[1234], []]
+      >>> csa['comments']
+      [[], ["'*comment"]]
+
 * Communicate with a CSA protocol.
 
   Please see `random_csa_tcp_match <https://github.com/gunyarakun/python-shogi/blob/master/scripts/random_csa_tcp_match>`_.

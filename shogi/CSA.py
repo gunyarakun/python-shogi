@@ -162,27 +162,54 @@ class Parser:
                 return Parser.parse_str(f.read())
 
     @staticmethod
-    def parse_comment(comment, sfen):
-        board = shogi.Board(sfen)
-        # parse comment to get pv and value
-        m = re.match(r"'\*\*\s(\-?[\d]+)\s?(.*)", comment)
-        # m is pv and value
-        if m is not None:
-            value = m.groups()[0]
-            move_csa_list = m.groups()[1].split(" ")
-            move_str_list = []
-            for move_csa in move_csa_list:
-                if move_csa == "":
-                    continue
-                (color, move) = Parser.parse_move_str(move_csa, board)
-                board.push(shogi.Move.from_usi(move))
-                move_str_list.append(move)
-            return int(value), move_str_list, None
-        else:
-            return None, None, comment
+    def parse_comment(comment, board):
+        """
+        Parses a comment which has an evaluation value, a principal variation
+        and the number of nodes, e.g. `'** 30 -8384FU +2625FU #1234`.
+        It is defined in CSA V3.0 and also used by floodgate.
+
+        Returns `(value, pv, nodes)`, or `None` for other comments. `pv` is a
+        list of moves in USI and a pass is `0000`. It ends before a special move
+        like `%TORYO` or an invalid move. `nodes` is `None` if not specified.
+        """
+        m = re.match(r"'\*\*\s+([+-]?\d+)(?:\s+(.*))?\Z", comment.rstrip())
+        if not m:
+            return None
+
+        value = int(m.group(1))
+        pv = []
+        nodes = None
+        tokens = (m.group(2) or "").split()
+        if tokens and re.match(r"#\d+\Z", tokens[-1]):
+            nodes = int(tokens.pop()[1:])
+
+        for token in tokens:
+            # %PASS is used in old games of floodgate
+            if token in [COLOR_SYMBOLS[board.turn] + "PASS", "%PASS"]:
+                move = shogi.Move.null()
+            else:
+                try:
+                    (color, usi) = Parser.parse_move_str(token, board)
+                    move = shogi.Move.from_usi(usi)
+                except ValueError:
+                    break
+                if color != board.turn or move not in board.pseudo_legal_moves:
+                    break
+            board.push(move)
+            pv.append(move.usi())
+        for _ in pv:
+            board.pop()
+
+        return (value, pv, nodes)
 
     @staticmethod
     def parse_str(csa_str):  # noqa: C901
+        """
+        Parses a CSA string and returns a list of summaries.
+
+        `values`, `pvs`, `nodes` and `comments` in a summary have a list for each
+        move because a move can have multiple comments. See `parse_comment()`.
+        """
         line_no = 1
 
         sfen = None
@@ -192,31 +219,23 @@ class Parser:
         current_turn_str = None
         moves = []
         lose_color = None
-        move_start = False
         values = []
         pvs = []
+        nodes = []
         comments = []
-        temp_values = []
-        temp_pvs = []
-        temp_comments = []
-
         for line in csa_str.split("\n"):
             if line == "":
                 pass
             elif line[0] == "'":
-                if move_start:
-                    try:
-                        value, pv, comment = Parser.parse_comment(line, board.sfen())
-                        if value is not None:
-                            temp_values.append(value)
-                        if pv is not None:
-                            temp_pvs.append(pv)
-                        if comment is not None:
-                            temp_comments.append(comment)
-                    except Exception:
-                        # skip the invalid comments
-                        pass
-
+                # Currently just ignoring comments before the first move
+                if moves:
+                    parsed_comment = Parser.parse_comment(line, board)
+                    if parsed_comment:
+                        values[-1].append(parsed_comment[0])
+                        pvs[-1].append(parsed_comment[1])
+                        nodes[-1].append(parsed_comment[2])
+                    else:
+                        comments[-1].append(line)
             elif line[0] == "V":
                 # Currently just ignoring version
                 pass
@@ -236,13 +255,10 @@ class Parser:
                     (color, move) = Parser.parse_move_str(line, board)
                     moves.append(move)
                     board.push(shogi.Move.from_usi(move))
-                    move_start = True
-                    pvs.append([v for v in temp_pvs])
-                    values.append([v for v in temp_values])
-                    comments.append([v for v in temp_comments])
-                    temp_pvs = []
-                    temp_values = []
-                    temp_comments = []
+                    values.append([])
+                    pvs.append([])
+                    nodes.append([])
+                    comments.append([])
             elif line[0] == "T":
                 # Currently just ignoring consumed time
                 pass
@@ -256,9 +272,6 @@ class Parser:
                     lose_color = shogi.BLACK
                 elif line == "%-ILLEGAL_ACTION":
                     lose_color = shogi.WHITE
-                pvs.append([v for v in temp_pvs])
-                values.append([v for v in temp_values])
-                comments.append([v for v in temp_comments])
 
                 # TODO: Support %MATTA etc.
                 break
@@ -284,9 +297,10 @@ class Parser:
             "sfen": sfen,
             "moves": moves,
             "win": win,
-            "values": values[1:],
-            "pvs": pvs[1:],
-            "comments": comments[1:],
+            "values": values,
+            "pvs": pvs,
+            "nodes": nodes,
+            "comments": comments,
         }
         # NOTE: for future support of multiple matches
         return [summary]
