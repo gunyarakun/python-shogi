@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 #
 # This file is part of the python-shogi library.
 # Copyright (C) 2015- Tasuku SUENAGA <tasuku-s-github@titech.ac>
@@ -16,11 +15,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
-# flake8: noqa W291
-
 import unittest
-
-from mock import patch
+from unittest.mock import patch
 
 import shogi
 from shogi import CSA

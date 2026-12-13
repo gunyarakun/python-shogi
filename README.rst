@@ -47,7 +47,7 @@ This is the scholars mate in python-shogi:
 Features
 --------
 
-* Supports Python 3.3+.
+* Supports Python 3.7+.
 
 * Supports standard shogi (hon shogi)
 
@@ -243,29 +243,62 @@ Installing
 
       pip install python-shogi
 
-How to test
------------
+Developing
+----------
+
+This project uses `uv <https://docs.astral.sh/uv/>`__ to manage the development environment.
+The library supports Python 3.7+, but the development tools require Python 3.11+.
+uv downloads a suitable version of Python if you don't have one.
+
+Set up the environment and the Git hooks:
 
 ::
 
-  > make test
+  make install
 
-If you want to print lines from the standard output, execute nosetests like following.
+Run the tests:
 
 ::
 
-  > poetry run nosetests -s
+  make test
+
+  # Print lines from the standard output
+  uv run pytest -s
+
+  # Run a single test file
+  uv run pytest tests/board_test.py
+
+  # Use a specific version of Python
+  uv run --isolated --python 3.12 pytest
+
+Format and lint the code with `Ruff <https://docs.astral.sh/ruff/>`__:
+
+::
+
+  make format
+  make lint
+
+Run a sample script:
+
+::
+
+  uv run scripts/random_self_match
 
 How to release
 --------------
 
+Update the version in ``pyproject.toml`` and ``uv.lock``:
+
 ::
 
-  poetry config repositories.testpypi https://test.pypi.org/legacy/
-  # poetry config pypi-token.testpypi "Test PyPI API Token"
-  make test-upload
-  # poetry config pypi-token.pypi "PyPI API Token"
-  make upload
+  uv version --bump patch  # or minor, major
+
+Build and upload the package. The API tokens are passed to ``uv publish``:
+
+::
+
+  UV_PUBLISH_TOKEN="Test PyPI API Token" make test-upload
+  UV_PUBLISH_TOKEN="PyPI API Token" make upload
 
 ToDo
 ----

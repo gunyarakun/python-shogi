@@ -1,5 +1,3 @@
-# -*- coding: utf-8 -*-
-
 # NOTE: In chess we use "file - rank" notation like 'a1',
 #       in shogi we use a number for file, an alphabet for rank
 #       and opposite direction of files and ranks like '9i'.
@@ -23,7 +21,7 @@ SQUARE_NAMES = [
 # fmt: on
 
 
-class Move(object):
+class Move:
     """
     Represents a move from a square to a square and possibly the promotion piece
     type.
@@ -55,7 +53,7 @@ class Move(object):
         """
         if self:
             if self.drop_piece_type:
-                return "{0}*{1}".format(PIECE_SYMBOLS[self.drop_piece_type].upper(), SQUARE_NAMES[self.to_square])
+                return f"{PIECE_SYMBOLS[self.drop_piece_type].upper()}*{SQUARE_NAMES[self.to_square]}"
             else:
                 return SQUARE_NAMES[self.from_square] + SQUARE_NAMES[self.to_square] + ("+" if self.promotion else "")
         else:
@@ -63,9 +61,6 @@ class Move(object):
 
     def __bool__(self):
         return not bool(self.from_square is None and self.to_square is None)
-
-    def __nonzero__(self):
-        return (self.from_square or self.to_square) is not None
 
     def __eq__(self, other):
         try:
@@ -82,7 +77,7 @@ class Move(object):
         return not self.__eq__(other)
 
     def __repr__(self):
-        return "Move.from_usi('{0}')".format(self.usi())
+        return f"Move.from_usi('{self.usi()}')"
 
     def __str__(self):
         return self.usi()

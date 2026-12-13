@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 #
 # This file is part of the python-shogi library.
 # Copyright (C) 2015- Tasuku SUENAGA <tasuku-s-github@titech.ac>
@@ -16,7 +15,6 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
-import codecs
 import os
 import shutil
 import tempfile
@@ -909,21 +907,21 @@ class ParserTest(unittest.TestCase):
 
             # cp932
             path = os.path.join(tempdir, "test1.kif")
-            with codecs.open(path, "w", "cp932") as f:
+            with open(path, "w", encoding="cp932") as f:
                 f.write(TEST_KIF_STR)
             result = KIF.Parser.parse_file(path)
             self.assertEqual(result[0], TEST_KIF_RESULT)
 
             # utf-8
             path = os.path.join(tempdir, "test2.kif")
-            with codecs.open(path, "w", "utf-8") as f:
+            with open(path, "w", encoding="utf-8") as f:
                 f.write(TEST_KIF_STR)
             result = KIF.Parser.parse_file(path)
             self.assertEqual(result[0], TEST_KIF_RESULT)
 
             # utf-8 (BOM)
             path = os.path.join(tempdir, "test3.kif")
-            with codecs.open(path, "w", "utf-8-sig") as f:
+            with open(path, "w", encoding="utf-8-sig") as f:
                 f.write(TEST_KIF_STR)
             result = KIF.Parser.parse_file(path)
             self.assertEqual(result[0], TEST_KIF_RESULT)
@@ -931,7 +929,7 @@ class ParserTest(unittest.TestCase):
             # .kif with custom starting position
             for test_str in [TEST_KIF_CUSTOM_BOARD, TEST_KIF_CUSTOM_BOARD_SHOGI_GUI]:
                 path = os.path.join(tempdir, "test_tsume.kif")
-                with codecs.open(path, "w", "cp932") as f:
+                with open(path, "w", encoding="cp932") as f:
                     f.write(test_str)
                 result = KIF.Parser.parse_file(path)
                 self.assertEqual(result[0], TEST_KIF_CUSTOM_BOARD_RESULT)
