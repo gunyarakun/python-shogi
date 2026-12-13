@@ -15,6 +15,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
+import os
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -100,6 +102,24 @@ class ParserTest(unittest.TestCase):
     def test_parse_str_with_PI(self):
         result = CSA.Parser.parse_str(TEST_CSA_WITH_PI)
         self.assertEqual(result[0], TEST_CSA_SUMMARY_WITH_PI)
+
+    def test_parse_file(self):
+        with tempfile.TemporaryDirectory() as tempdir:
+            path = os.path.join(tempdir, "test.csa")
+            for encoding in ["utf-8", "utf-8-sig", "cp932"]:
+                with self.subTest(encoding):
+                    with open(path, "w", encoding=encoding) as f:
+                        f.write(TEST_CSA_WITH_PI)
+                    result = CSA.Parser.parse_file(path)
+                    self.assertEqual(result[0], TEST_CSA_SUMMARY_WITH_PI)
+
+    def test_parse_file_with_unknown_encoding(self):
+        with tempfile.TemporaryDirectory() as tempdir:
+            path = os.path.join(tempdir, "test.csa")
+            with open(path, "wb") as f:
+                f.write(b"N+\x81\x00\n")
+            with self.assertRaises(UnicodeDecodeError):
+                CSA.Parser.parse_file(path)
 
 
 TEST_SUMMARY = {

@@ -153,8 +153,13 @@ SERVER_MESSAGES = [
 class Parser:
     @staticmethod
     def parse_file(path):
-        with open(path) as f:
-            return Parser.parse_str(f.read())
+        # Try UTF-8 first because UTF-8 text can be wrongly decoded as cp932.
+        try:
+            with open(path, encoding="utf-8-sig") as f:
+                return Parser.parse_str(f.read())
+        except UnicodeDecodeError:
+            with open(path, encoding="cp932") as f:
+                return Parser.parse_str(f.read())
 
     @staticmethod
     def parse_str(csa_str):  # noqa: C901
