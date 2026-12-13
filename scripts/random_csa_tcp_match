@@ -1,20 +1,13 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 
-from __future__ import print_function, unicode_literals
+import random
+import sys
 
 import shogi
 from shogi import CSA
-import random
-
-import sys
-if not hasattr(sys.stdout, 'buffer'):
-    import locale
-    import codecs
-    sys.stdout = codecs.getwriter(locale.getpreferredencoding())(sys.stdout)
 
 if len(sys.argv) != 4:
-    print('Usage: {0} host_name user_name password'.format(sys.argv[0]))
+    print(f'Usage: {sys.argv[0]} host_name user_name password')
     sys.exit(1)
 
 while True:
@@ -41,14 +34,14 @@ while True:
                 break
             else:
                 next_move = random.choice(moves)
-                print('ADD SELF MOVE: {0}'.format(next_move))
+                print(f'ADD SELF MOVE: {next_move}')
                 board.push(next_move)
                 ct.move(board.pieces[next_move.to_square], my_color, next_move)
         else:
             (turn, usi, spend_time, message) = ct.wait_server_message(board)
 
             if message is not None:
-                print('MESSAGE: {0}'.format(CSA.SERVER_MESSAGE_SYMBOLS[message]))
+                print(f'MESSAGE: {CSA.SERVER_MESSAGE_SYMBOLS[message]}')
                 if message == CSA.WIN:
                     break
                 elif message == CSA.LOSE:
@@ -61,5 +54,5 @@ while True:
                 if turn != board.turn:
                     raise ValueError('Invalid turn')
                 move = shogi.Move.from_usi(usi)
-                print('ADD OPPONENT MOVE: {0}'.format(move))
+                print(f'ADD OPPONENT MOVE: {move}')
                 board.push(move)

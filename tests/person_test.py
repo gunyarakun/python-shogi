@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 #
 # This file is part of the python-shogi library.
 # Copyright (C) 2015- Tasuku SUENAGA <tasuku-s-github@titech.ac>
@@ -16,12 +15,12 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
-from __future__ import unicode_literals
+import unittest
 
 from shogi import Person
-import unittest
+
 
 class NameTestCase(unittest.TestCase):
     def test_is_professional(self):
-        result = Person.Name.is_professional('羽生　善治 名人・棋聖・王位・王座')
+        result = Person.Name.is_professional("羽生　善治 名人・棋聖・王位・王座")
         self.assertTrue(result)

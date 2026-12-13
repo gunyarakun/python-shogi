@@ -1,13 +1,26 @@
-.PHONY: all clean build test-upload upload
+.PHONY: test-upload upload build test install format lint
 
-clean:
+build:
 	rm -rf dist
-
-build: clean
-	python setup.py sdist
+	uv build
 
 test-upload: build
-	twine upload --repository testpypi dist/*
+	uv publish --index testpypi
 
 upload: build
-	twine upload --repository pypi dist/*
+	uv publish
+
+test:
+	uv run pytest
+
+install:
+	git config --local core.hooksPath .githooks
+	uv sync
+
+format:
+	uv run ruff check --fix .
+	uv run ruff format .
+
+lint:
+	uv run ruff check .
+	uv run ruff format --check .

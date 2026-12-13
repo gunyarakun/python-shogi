@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 #
 # This file is part of the python-shogi library.
 # Copyright (C) 2015- Tasuku SUENAGA <tasuku-s-github@titech.ac>
@@ -16,15 +15,16 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
-from __future__ import unicode_literals
+import unittest
 
 import shogi
-import unittest
+
 
 class MoveTestCase(unittest.TestCase):
     def test_issue_8(self):
-        move = shogi.Move.from_usi('9a9b')
+        move = shogi.Move.from_usi("9a9b")
         self.assertEqual(move.__hash__(), 9)
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     unittest.main()

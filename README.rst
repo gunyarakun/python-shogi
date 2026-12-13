@@ -1,9 +1,6 @@
 python-shogi: a pure Python shogi library
 =========================================
 
-.. image:: https://travis-ci.org/gunyarakun/python-shogi.svg
-    :target: https://travis-ci.org/gunyarakun/python-shogi
-
 .. image:: https://coveralls.io/repos/gunyarakun/python-shogi/badge.svg
     :target: https://coveralls.io/r/gunyarakun/python-shogi
 
@@ -50,7 +47,7 @@ This is the scholars mate in python-shogi:
 Features
 --------
 
-* Supports Python 2.7 and Python 3.3+.
+* Supports Python 3.7+.
 
 * Supports standard shogi (hon shogi)
 
@@ -188,6 +185,30 @@ Features
       >>> kif['win']
       'b'
 
+* Export to KIFs.
+
+  .. code:: python
+
+      >>> import shogi
+      >>> import shogi.KIF
+
+      >>> board = shogi.Board()
+      >>> shogi.KIF.Exporter.kif_move_from('7g7f', board)
+      '７六歩(77)'
+
+      >>> sfen_summary = {'moves': ['7g7f', '3c3d'], 'sfen': 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1', 'names': ['羽生善治', '藤井猛'], 'win': 'w'}
+      >>> shogi.KIF.Exporter.kif(sfen_summary)
+      開始日時： \r
+      終了日時： \r
+      手合割：平手\r
+      先手：羽生善治\r
+      後手：藤井猛\r
+      手数----指手---------消費時間-- \r
+      1 ７六歩(77) \r
+      2 ３四歩(33) \r
+      3 投了 \r
+      まで2手で後手の勝ち\r
+
 * Communicate with a CSA protocol.
 
   Please see `random_csa_tcp_match <https://github.com/gunyarakun/python-shogi/blob/master/scripts/random_csa_tcp_match>`_.
@@ -222,43 +243,62 @@ Installing
 
       pip install python-shogi
 
-* From current source code:
+Developing
+----------
 
-  ::
+This project uses `uv <https://docs.astral.sh/uv/>`__ to manage the development environment.
+The library supports Python 3.7+, but the development tools require Python 3.11+.
+uv downloads a suitable version of Python if you don't have one.
 
-      python setup.py sdist
-      sudo python setup.py install
-
-How to test
------------
-
-::
-
-  > nosetests
-  or
-  > python setup.py test # requires python setup.py install
-
-If you want to print lines from the standard output, execute nosetests like following.
+Set up the environment and the Git hooks:
 
 ::
 
-  > nosetests -s
+  make install
 
-If you want to test among different Python versions, execute tox.
+Run the tests:
 
 ::
 
-  > pip install tox
-  > tox
+  make test
+
+  # Print lines from the standard output
+  uv run pytest -s
+
+  # Run a single test file
+  uv run pytest tests/board_test.py
+
+  # Use a specific version of Python
+  uv run --isolated --python 3.12 pytest
+
+Format and lint the code with `Ruff <https://docs.astral.sh/ruff/>`__:
+
+::
+
+  make format
+  make lint
+
+Run a sample script:
+
+::
+
+  uv run scripts/random_self_match
 
 How to release
 --------------
 
+Update the version in ``pyproject.toml`` and ``uv.lock``:
+
 ::
 
-  rm -rf dist
-  python setup.py sdist
-  twine upload dist/*
+  uv version --bump patch  # or minor, major
+
+Build and upload the package. The API tokens are passed to ``uv publish``:
+
+::
+
+  UV_PUBLISH_TOKEN="Test PyPI API Token" make test-upload
+  UV_PUBLISH_TOKEN="PyPI API Token" make upload
 
 ToDo
 ----

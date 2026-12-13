@@ -1,0 +1,63 @@
+[project]
+name = "python-shogi"
+version = "1.1.1"
+description = "A pure Python shogi library with move generation and validation and handling of common formats."
+readme = "README.rst"
+license = "GPL-3.0-only"
+license-files = ["LICENSE"]
+authors = [{ name = "Tasuku SUENAGA a.k.a. gunyarakun", email = "tasuku-s-github@titech.ac" }]
+keywords = ["shogi", "csa", "kif"]
+requires-python = ">=3.7"
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Topic :: Games/Entertainment :: Board Games",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/gunyarakun/python-shogi"
+
+[dependency-groups]
+dev = ["pytest>=9.2", "ruff>=0.17.7"]
+
+[build-system]
+requires = ["uv_build>=0.13.4,<0.14"]
+build-backend = "uv_build"
+
+# The package supports older versions of Python, but the development tools don't.
+[tool.uv.dependency-groups]
+dev = { requires-python = ">=3.11" }
+
+[tool.uv.build-backend]
+module-name = "shogi"
+module-root = ""
+
+[[tool.uv.index]]
+name = "testpypi"
+url = "https://test.pypi.org/simple/"
+publish-url = "https://test.pypi.org/legacy/"
+explicit = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["*_test.py"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["C90", "E", "F", "I", "UP", "W"]
+ignore = ["E266", "E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# Constants are re-exported by star imports.
+"shogi/__init__.py" = ["F403", "F405"]
+# Game records have trailing spaces.
+"tests/csa_test.py" = ["W291"]
+"tests/kif_test.py" = ["W291"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 18
