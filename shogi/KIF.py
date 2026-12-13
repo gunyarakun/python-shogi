@@ -29,7 +29,7 @@ class ParserException(Exception):
 
 class Parser:
     MOVE_RE = re.compile(
-        r"\A *[0-9]+\s+(中断|投了|持将棋|先日手|詰み|切れ負け|反則勝ち|反則負け|(([１２３４５６７８９])([零一二三四五六七八九])|同　)([歩香桂銀金角飛玉と杏圭全馬龍])(打|(成?)\(([0-9])([0-9])\)))\s*(\([ /:0-9]+\))?\s*\Z"
+        r"\A *[0-9]+\s+(中断|投了|持将棋|千日手|詰み|切れ負け|反則勝ち|反則負け|入玉勝ち|(([１２３４５６７８９])([零一二三四五六七八九])|同　)([歩香桂銀金角飛玉と杏圭全馬龍])(打|(成?)\(([0-9])([0-9])\)))\s*(\([ /:0-9]+\))?\s*\Z"
     )
 
     HANDYCAP_SFENS = {
@@ -161,7 +161,17 @@ class Parser:
 
         m = Parser.MOVE_RE.match(line)
         if m:
-            if m.group(1) in ["中断", "投了", "持将棋", "千日手", "詰み", "切れ負け", "反則勝ち", "反則負け"]:
+            if m.group(1) in [
+                "中断",
+                "投了",
+                "持将棋",
+                "千日手",
+                "詰み",
+                "切れ負け",
+                "反則勝ち",
+                "反則負け",
+                "入玉勝ち",
+            ]:
                 return (None, None, m.group(1))
 
             piece_type = shogi.PIECE_JAPANESE_SYMBOLS.index(m.group(5))
@@ -260,7 +270,7 @@ class Parser:
                         win = "b"
                     else:  # current_turn == shogi.WHITE
                         win = "w"
-                elif special_str in ["持将棋", "先日手"]:
+                elif special_str in ["持将棋", "千日手"]:
                     win = "-"
                 else:
                     m = Parser.RESULT_RE.match(line)
