@@ -254,7 +254,7 @@ class BoardTestCase(unittest.TestCase):
         def drops_of(piece_type):
             return {m for m in pseudo_legal_moves if m.drop_piece_type == piece_type}
 
-        excluded_moves = {"king": moves_of(shogi.KING)}
+        excluded_moves = {"kings": moves_of(shogi.KING)}
         for piece_type, name in enumerate(piece_names, shogi.PAWN):
             excluded_moves[name] = moves_of(piece_type)
             excluded_moves[name + "_drop"] = drops_of(piece_type)
@@ -265,6 +265,16 @@ class BoardTestCase(unittest.TestCase):
             with self.subTest(name):
                 self.assertTrue(excluded)
                 self.assertEqual(set(board.generate_legal_moves(**{name: False})), pseudo_legal_moves - excluded)
+
+    def test_generate_legal_moves_deprecated_king(self):
+        board = shogi.Board()
+        with self.assertWarns(DeprecationWarning):
+            moves = set(board.generate_legal_moves(king=False))
+        self.assertEqual(moves, set(board.generate_legal_moves(kings=False)))
+        self.assertEqual(len(moves), 27)
+
+        with self.assertWarns(DeprecationWarning):
+            self.assertEqual(len(set(board.generate_legal_moves(king=True))), 30)
 
     def test_sfen_piece_in_hand_order(self):
         # ref: https://web.archive.org/web/20080131070731/http://www.glaurungchess.com/shogi/usi.html
