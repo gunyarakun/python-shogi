@@ -32,3 +32,14 @@ jobs:
       run: make lint
     - name: Test
       run: make test
+
+  # The development tools don't support the oldest version of Python, so run only the tests with unittest.
+  oldest-python:
+
+    runs-on: ubuntu-latest
+    container: python:3.7-slim
+
+    steps:
+    - uses: actions/checkout@v7
+    - name: Test
+      run: python -W error -m unittest discover -s tests -p "*_test.py"
