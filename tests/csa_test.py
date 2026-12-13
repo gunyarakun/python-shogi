@@ -56,10 +56,13 @@ P9+KY+KE+GI+KI+OU+KI+GI+KE+KY
 +
 '指し手と消費時間(optional)
 +2726FU
+'** 22 -8384FU
 T12
 -3334FU
 T6
+'** 0 +2625FU -8384FU +6978KI -8485FU +3938GI -7172GI +9796FU
 +7776FU
+'using csa format is a kind of torment!
 %TORYO
 '---------------------------------------------------------
 """
@@ -69,6 +72,38 @@ TEST_CSA_SUMMARY = {
     "sfen": "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
     "names": ["NAKAHARA", "YONENAGA"],
     "win": "b",
+    "values": [[22], [0], []],
+    "pvs": [[["8c8d"]], [["2f2e", "8c8d", "6i7h", "8d8e", "3i3h", "7a7b", "9g9f"]], []],
+    "nodes": [[None], [None], []],
+    "comments": [[], [], ["'using csa format is a kind of torment!"]],
+}
+
+TEST_CSA_V3 = """'CSA encoding=UTF-8
+V3.0
+N+先手
+N-後手
+$TIME:900+0+5
+$MAX_MOVES:320
+PI
++
++2726FU,T0
+'** 30 -8384FU +2625FU -8485FU +6978KI -4132KI +3938GI -7172GI #1234
+-3334FU
+T6.123
+'*プログラムが読むコメント１行目
+'*プログラムが読むコメント２行目
+%CHUDAN
+"""
+
+TEST_CSA_V3_SUMMARY = {
+    "moves": ["2g2f", "3c3d"],
+    "sfen": "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
+    "names": ["先手", "後手"],
+    "win": "-",
+    "values": [[30], []],
+    "pvs": [[["8c8d", "2f2e", "8d8e", "6i7h", "4a3b", "3i3h", "7a7b"]], []],
+    "nodes": [[1234], []],
+    "comments": [[], ["'*プログラムが読むコメント１行目", "'*プログラムが読むコメント２行目"]],
 }
 
 TEST_CSA_WITH_PI = """
@@ -91,6 +126,10 @@ TEST_CSA_SUMMARY_WITH_PI = {
     "sfen": "lnsgkgsnl/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
     "names": ["先手", "後手"],
     "win": "w",
+    "values": [[], []],
+    "pvs": [[], []],
+    "nodes": [[], []],
+    "comments": [[], []],
 }
 
 
@@ -102,6 +141,42 @@ class ParserTest(unittest.TestCase):
     def test_parse_str_with_PI(self):
         result = CSA.Parser.parse_str(TEST_CSA_WITH_PI)
         self.assertEqual(result[0], TEST_CSA_SUMMARY_WITH_PI)
+
+    def test_parse_str_v3(self):
+        result = CSA.Parser.parse_str(TEST_CSA_V3)
+        self.assertEqual(result[0], TEST_CSA_V3_SUMMARY)
+
+    def test_parse_str_comments_without_end_of_game(self):
+        result = CSA.Parser.parse_str(TEST_CSA.split("%TORYO")[0])
+        self.assertEqual(result[0], {**TEST_CSA_SUMMARY, "win": "-"})
+
+    def test_parse_comment(self):
+        board = shogi.Board()
+        board.push_usi("2g2f")
+        before = (board.sfen(), board.zobrist_hash(), len(board.move_stack))
+        for comment, expected in [
+            ("'** -150", (-150, [], None)),
+            ("'** -150 #42", (-150, [], 42)),
+            ("'** 30 -3334FU +7776FU -2288UM", (30, ["3c3d", "7g7f", "2b8h+"], None)),
+            ("'** 30 -PASS +2625FU #42", (30, ["0000", "2f2e"], 42)),
+            ("'** 30 %PASS +2625FU", (30, ["0000", "2f2e"], None)),
+            # Special moves
+            ("'** 30000 -3334FU %TORYO #42", (30000, ["3c3d"], 42)),
+            # Invalid moves: wrong piece, no piece in hand, promoted piece in hand, wrong turn and garbage
+            ("'** 30 -3334FU +5555KA", (30, ["3c3d"], None)),
+            ("'** 30 -3334FU +0055KA", (30, ["3c3d"], None)),
+            ("'** 30 -3334FU +0055RY", (30, ["3c3d"], None)),
+            ("'** 30 -3334FU -8384FU", (30, ["3c3d"], None)),
+            ("'** 30 -3334FU + foo", (30, ["3c3d"], None)),
+            # Other comments
+            ("'* 30 -3334FU", None),
+            ("'** 30.5 -3334FU", None),
+            ("'** comment", None),
+            ("'comment", None),
+        ]:
+            with self.subTest(comment):
+                self.assertEqual(CSA.Parser.parse_comment(comment, board), expected)
+                self.assertEqual((board.sfen(), board.zobrist_hash(), len(board.move_stack)), before)
 
     def test_parse_file(self):
         with tempfile.TemporaryDirectory() as tempdir:
