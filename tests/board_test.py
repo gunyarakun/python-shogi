@@ -211,6 +211,34 @@ class BoardTestCase(unittest.TestCase):
         # opposite turn
         self.assertFalse(shogi.Move.from_usi("9c9d") in board.legal_moves)
 
+    def test_generate_legal_moves_flags(self):
+        # All kinds of pieces are on the board and in hand, and no move is suicide or uchifuzume.
+        board = shogi.Board("4k4/9/9/1P1L1N1S1/9/G1B1R1+P2/9/1+L1+N1+S3/+B3K3+R b RBGSNLP 1")
+        pseudo_legal_moves = set(board.generate_pseudo_legal_moves())
+        self.assertEqual(set(board.generate_legal_moves()), pseudo_legal_moves)
+
+        piece_names = ["pawns", "lances", "knights", "silvers", "golds", "bishops", "rooks"]
+        prom_names = ["prom_pawns", "prom_lances", "prom_knights", "prom_silvers", "prom_bishops", "prom_rooks"]
+
+        def moves_of(piece_type):
+            moves = {m for m in pseudo_legal_moves if m.from_square is not None}
+            return {m for m in moves if board.piece_type_at(m.from_square) == piece_type}
+
+        def drops_of(piece_type):
+            return {m for m in pseudo_legal_moves if m.drop_piece_type == piece_type}
+
+        excluded_moves = {"king": moves_of(shogi.KING)}
+        for piece_type, name in enumerate(piece_names, shogi.PAWN):
+            excluded_moves[name] = moves_of(piece_type)
+            excluded_moves[name + "_drop"] = drops_of(piece_type)
+        for piece_type, name in enumerate(prom_names, shogi.PROM_PAWN):
+            excluded_moves[name] = moves_of(piece_type)
+
+        for name, excluded in excluded_moves.items():
+            with self.subTest(name):
+                self.assertTrue(excluded)
+                self.assertEqual(set(board.generate_legal_moves(**{name: False})), pseudo_legal_moves - excluded)
+
     def test_sfen_piece_in_hand_order(self):
         # ref: https://web.archive.org/web/20080131070731/http://www.glaurungchess.com/shogi/usi.html
         # Invalid sfen, but acceptable in python-shogi
