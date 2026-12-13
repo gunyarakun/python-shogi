@@ -1,20 +1,26 @@
-.PHONY: all test-upload upload test install-poetry install format
+.PHONY: test-upload upload build test install format lint
 
-test-upload:
-	poetry publish --build -r testpypi
+build:
+	rm -rf dist
+	uv build
 
-upload:
-	poetry publish --build
+test-upload: build
+	uv publish --index testpypi
+
+upload: build
+	uv publish
 
 test:
-	poetry run nosetests
+	uv run pytest
 
-install-poetry:
-	curl -sSL https://install.python-poetry.org | python -
-
-install: install-poetry
+install:
 	git config --local core.hooksPath .githooks
-	pip install -r requirements.txt
+	uv sync
 
 format:
-	poetry run isort . && poetry run black . && poetry run pflake8 .
+	uv run ruff check --fix .
+	uv run ruff format .
+
+lint:
+	uv run ruff check .
+	uv run ruff format --check .

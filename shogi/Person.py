@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 #
 # This file is part of the python-shogi library.
 # Copyright (C) 2015- Tasuku SUENAGA <tasuku-s-github@titech.ac>

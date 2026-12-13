@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 #
 # This file is part of the python-shogi library.
 # Copyright (C) 2015- Tasuku SUENAGA <tasuku-s-github@titech.ac>
@@ -18,19 +17,10 @@
 
 # NOTE: Don't support ki2(Kifu2) format
 
-import codecs
 import os
 import re
-import sys
 
 import shogi
-
-# python dict pre-version 3.7 is not guaranteed to be sorted by insertion.
-# The OrderedDict implementation fixes this for the older versions.
-if sys.version_info[0] == 3 and sys.version_info[1] < 7:
-    from collections import OrderedDict as ordered_dict
-else:
-    ordered_dict = dict
 
 
 class ParserException(Exception):
@@ -67,7 +57,7 @@ class Parser:
         prefix, ext = os.path.splitext(path)
         for enc in ["cp932", "utf-8-sig"]:
             try:
-                with codecs.open(path, "r", enc) as f:
+                with open(path, encoding=enc) as f:
                     return Parser.parse_str(f.read())
             except Exception:
                 pass
@@ -76,9 +66,9 @@ class Parser:
     @staticmethod
     def parse_pieces_in_hand(target):
         if target == "なし":  # None in japanese
-            return ordered_dict()
+            return {}
 
-        result = ordered_dict()
+        result = {}
         for item in target.replace(" ", "　").split("　"):
             if len(item) == 1:
                 result[shogi.PIECE_JAPANESE_SYMBOLS.index(item)] = 1
@@ -187,7 +177,7 @@ class Parser:
             if m.group(6) == "打":
                 # piece drop
                 return (
-                    "{0}*{1}".format(shogi.PIECE_SYMBOLS[piece_type].upper(), shogi.SQUARE_NAMES[to_square]),
+                    f"{shogi.PIECE_SYMBOLS[piece_type].upper()}*{shogi.SQUARE_NAMES[to_square]}",
                     last_to_square,
                     None,
                 )
@@ -209,7 +199,7 @@ class Parser:
         line_no = 1
 
         names = [None, None]
-        pieces_in_hand = [ordered_dict(), ordered_dict()]
+        pieces_in_hand = [{}, {}]
         current_turn = shogi.BLACK
         sfen = shogi.STARTING_SFEN
         moves = []
@@ -319,7 +309,7 @@ class Exporter:
 
         moves = sfen_summary["moves"]
         for i, move in enumerate(moves):
-            kif += f"{i+1} {Exporter.kif_move_from(move, board)} \r\n"
+            kif += f"{i + 1} {Exporter.kif_move_from(move, board)} \r\n"
             board.push_usi(move)
         # NOTE: only resign.
         kif += f"{len(moves) + 1} 投了 \r\n"

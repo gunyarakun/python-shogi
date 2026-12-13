@@ -1,5 +1,3 @@
-# -*- coding: utf-8 -*-
-
 COLORS = [BLACK, WHITE] = range(2)
 
 PIECE_TYPES_WITH_NONE = [

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 #
 # This file is part of the python-shogi library.
 # Copyright (C) 2012-2014 Niklas Fiekas <niklas.fiekas@tu-clausthal.de>
@@ -16,8 +15,6 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
-
-# flake8: noqa F405
 
 import collections
 
@@ -465,12 +462,12 @@ except ImportError:
 
         def bit_scan(b, n=0):
             string = bin(b)
-            l = len(string)
-            r = string.rfind("1", 0, l - n)
+            length = len(string)
+            r = string.rfind("1", 0, length - n)
             if r == -1:
                 return -1
             else:
-                return l - r - 1
+                return length - r - 1
 
 
 def can_promote(square, piece_type, color):
@@ -499,7 +496,7 @@ def can_move_without_promotion(to_square, piece_type, color):
         )
 
 
-class Occupied(object):
+class Occupied:
     def __init__(self, occupied_by_black, occupied_by_white):
         self.by_color = [occupied_by_black, occupied_by_white]
         self.bits = occupied_by_black | occupied_by_white
@@ -541,10 +538,10 @@ class Occupied(object):
         return False
 
     def __repr__(self):
-        return "Occupied({0})".format(repr(self.by_color))
+        return f"Occupied({repr(self.by_color)})"
 
 
-class Board(object):
+class Board:
     """
     A bitboard and additional information representing a position.
     Provides move generation, validation, parsing, attack generation,
@@ -663,7 +660,7 @@ class Board(object):
         if p[piece_type] == 0:
             del p[piece_type]
         elif p[piece_type] < 0:
-            raise ValueError("The piece is not in hand: {0}".format(Piece(piece_type, self.turn)))
+            raise ValueError(f"The piece is not in hand: {Piece(piece_type, self.turn)}")
 
     def has_piece_in_hand(self, piece_type, color):
         if piece_type >= PROM_PAWN:
@@ -1104,9 +1101,7 @@ class Board(object):
             moves_id = usi_position_cmd.find("moves")
         else:
             raise ValueError(
-                "Invalid command {0} position cmd in USI protocol must starts from 'position startpos' or 'position sfen'".format(
-                    repr(usi_position_cmd)
-                )
+                f"Invalid command {repr(usi_position_cmd)} position cmd in USI protocol must starts from 'position startpos' or 'position sfen'"
             )
 
         if sfen_id != -1:
@@ -1277,7 +1272,7 @@ class Board(object):
 
         return "".join(sfen)
 
-    def set_sfen(self, sfen):
+    def set_sfen(self, sfen):  # noqa: C901
         """
         Parses a SFEN and sets the position from it.
         Rasies `ValueError` if the SFEN string is invalid.
@@ -1285,12 +1280,12 @@ class Board(object):
         # Ensure there are six parts.
         parts = sfen.split()
         if len(parts) != 4:
-            raise ValueError("sfen string should consist of 6 parts: {0}".format(repr(sfen)))
+            raise ValueError(f"sfen string should consist of 6 parts: {repr(sfen)}")
 
         # Ensure the board part is valid.
         rows = parts[0].split("/")
         if len(rows) != 9:
-            raise ValueError("expected 9 rows in position part of sfen: {0}".format(repr(sfen)))
+            raise ValueError(f"expected 9 rows in position part of sfen: {repr(sfen)}")
 
         # Validate each row.
         for row in rows:
@@ -1301,32 +1296,32 @@ class Board(object):
             for c in row:
                 if c in ["1", "2", "3", "4", "5", "6", "7", "8", "9"]:
                     if previous_was_digit:
-                        raise ValueError("two subsequent digits in position part of sfen: {0}".format(repr(sfen)))
+                        raise ValueError(f"two subsequent digits in position part of sfen: {repr(sfen)}")
                     if previous_was_plus:
-                        raise ValueError("Cannot promote squares in position part of sfen: {0}".format(repr(sfen)))
+                        raise ValueError(f"Cannot promote squares in position part of sfen: {repr(sfen)}")
                     field_sum += int(c)
                     previous_was_digit = True
                     previous_was_plus = False
                 elif c == "+":
                     if previous_was_plus:
-                        raise ValueError("Double promotion prefixes in position part of sfen: {0}".format(repr(sfen)))
+                        raise ValueError(f"Double promotion prefixes in position part of sfen: {repr(sfen)}")
                     previous_was_digit = False
                     previous_was_plus = True
                 elif c.lower() in ["p", "l", "n", "s", "g", "b", "r", "k"]:
                     field_sum += 1
                     if previous_was_plus and (c.lower() == "g" or c.lower() == "k"):
-                        raise ValueError("Gold and King cannot promote in position part of sfen: {0}")
+                        raise ValueError(f"Gold and King cannot promote in position part of sfen: {repr(sfen)}")
                     previous_was_digit = False
                     previous_was_plus = False
                 else:
-                    raise ValueError("invalid character in position part of sfen: {0}".format(repr(sfen)))
+                    raise ValueError(f"invalid character in position part of sfen: {repr(sfen)}")
 
             if field_sum != 9:
-                raise ValueError("expected 9 columns per row in position part of sfen: {0}".format(repr(sfen)))
+                raise ValueError(f"expected 9 columns per row in position part of sfen: {repr(sfen)}")
 
         # Check that the turn part is valid.
-        if not parts[1] in ["b", "w"]:
-            raise ValueError("expected 'b' or 'w' for turn part of sfen: {0}".format(repr(sfen)))
+        if parts[1] not in ["b", "w"]:
+            raise ValueError(f"expected 'b' or 'w' for turn part of sfen: {repr(sfen)}")
 
         # Check pieces in hand is valid.
         # TODO: implement with checking parts[2]
@@ -1334,7 +1329,7 @@ class Board(object):
         # Check that the fullmove number part is valid.
         # 0 is allowed for compability but later replaced with 1.
         if int(parts[3]) < 0:
-            raise ValueError("fullmove number must be positive: {0}".format(repr(sfen)))
+            raise ValueError(f"fullmove number must be positive: {repr(sfen)}")
 
         # Clear board.
         self.clear()
@@ -1449,7 +1444,7 @@ class Board(object):
         return "".join(builder)
 
     def __repr__(self):
-        return "Board('{0}')".format(self.sfen())
+        return f"Board('{self.sfen()}')"
 
     def __str__(self):
         builder = []
@@ -1559,7 +1554,7 @@ class Board(object):
         return zobrist_hash
 
 
-class PseudoLegalMoveGenerator(object):
+class PseudoLegalMoveGenerator:
     def __init__(self, board):
         self.board = board
 
@@ -1569,8 +1564,6 @@ class PseudoLegalMoveGenerator(object):
             return True
         except StopIteration:
             return False
-
-    __nonzero__ = __bool__
 
     # TODO: Counting without generating actual moves
     def __len__(self):
@@ -1583,7 +1576,7 @@ class PseudoLegalMoveGenerator(object):
         return self.board.is_pseudo_legal(move)
 
 
-class LegalMoveGenerator(object):
+class LegalMoveGenerator:
     def __init__(self, board):
         self.board = board
 
@@ -1593,8 +1586,6 @@ class LegalMoveGenerator(object):
             return True
         except StopIteration:
             return False
-
-    __nonzero__ = __bool__
 
     def __len__(self):
         count = 0
@@ -1611,14 +1602,12 @@ class LegalMoveGenerator(object):
         return self.board.is_legal(move)
 
 
-class SquareSet(object):
+class SquareSet:
     def __init__(self, mask):
         self.mask = mask
 
     def __bool__(self):
         return bool(self.mask)
-
-    __nonzero__ = __bool__
 
     def __eq__(self, other):
         try:
@@ -1700,12 +1689,6 @@ class SquareSet(object):
     def __invert__(self):
         return self.__class__(~self.mask & BB_ALL)
 
-    def __oct__(self):
-        return oct(self.mask)
-
-    def __hex__(self):
-        return hex(self.mask)
-
     def __int__(self):
         return self.mask
 
@@ -1713,7 +1696,7 @@ class SquareSet(object):
         return self.mask
 
     def __repr__(self):
-        return "SquareSet({0})".format(bin(self.mask))
+        return f"SquareSet({bin(self.mask)})"
 
     def __str__(self):
         builder = []
@@ -1745,10 +1728,10 @@ class SquareSet(object):
 # import random
 # for i in range(2286):
 #     if i % 4 == 0:
-#         print '    ',
-#     print '0x{0:016X},'.format(random.randint(0, 0xffffffffffffffffL)),
+#         print('    ', end='')
+#     print(f'0x{random.getrandbits(64):016X},', end=' ')
 #     if i % 4 == 3:
-#         print ''
+#         print()
 
 DEFAULT_RANDOM_ARRAY = [
     0xA00BA23D355457E0,

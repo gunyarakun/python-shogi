@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 #
 # This file is part of the python-shogi library.
 # Copyright (C) 2015- Tasuku SUENAGA <tasuku-s-github@titech.ac>
@@ -211,7 +210,7 @@ class Parser:
             elif line == "/":
                 raise ValueError("Dont support multiple matches in str")
             else:
-                raise ValueError("Invalid line {0}: {1}".format(line_no, line))
+                raise ValueError(f"Invalid line {line_no}: {line}")
             if board is None and current_turn_str:
                 position = Parser.parse_position(position_lines)
                 sfen = Exporter.sfen(position["pieces"], position["pieces_in_hand"], current_turn_str, 1)
@@ -245,7 +244,7 @@ class Parser:
         piece_type = PIECE_SYMBOLS.index(piece_str)
 
         if from_square is None:
-            return (color, "{0}*{1}".format(shogi.PIECE_SYMBOLS[piece_type].upper(), shogi.SQUARE_NAMES[to_square]))
+            return (color, f"{shogi.PIECE_SYMBOLS[piece_type].upper()}*{shogi.SQUARE_NAMES[to_square]}")
         else:
             from_piece_type = board.pieces[from_square]
             promotion = from_piece_type != piece_type
@@ -273,7 +272,7 @@ class Parser:
                         # move
                         raise NotImplementedError("TODO: parse moves")
                 else:
-                    raise ValueError("Invalid position line: {0}".format(line))
+                    raise ValueError(f"Invalid position line: {line}")
             elif line[1] in COLOR_SYMBOLS:
                 index = 2
                 color = COLOR_SYMBOLS.index(line[1])
@@ -404,7 +403,7 @@ class Parser:
                         raise ValueError("Invalid piece removing on intializing a board")
                     position["pieces"][piece_index] = None
             else:
-                raise ValueError("Invalid rank/piece in hand: {0}".format(line))
+                raise ValueError(f"Invalid rank/piece in hand: {line}")
         position["pieces_in_hand"] = [
             dict(position["pieces_in_hand"][0]),
             dict(position["pieces_in_hand"][1]),
@@ -500,7 +499,7 @@ class TCPProtocol:
             try:
                 self.socket = socket.socket(af, socktype, proto)
                 self.socket.connect(sa)
-            except socket.error as msg:
+            except OSError as msg:
                 self.msg = msg
                 if self.socket:
                     self.socket.close()
@@ -508,7 +507,7 @@ class TCPProtocol:
                 continue
             break
         if not self.socket:
-            raise socket.error(self.msg)
+            raise OSError(self.msg)
 
     def command(self, command):
         self.write(command + "\n")
@@ -553,7 +552,7 @@ class TCPProtocol:
         if " " in password:
             raise ValueError("Invalid password.")
 
-        line = self.command("LOGIN {0} {1}".format(username, password))
+        line = self.command(f"LOGIN {username} {password}")
         line_match = self.login_response_re.match(line)
         if line_match:
             if line_match.group(2) == " OK":
@@ -569,7 +568,7 @@ class TCPProtocol:
         if " " in password:
             raise ValueError("Invalid password.")
 
-        line = self.command("LOGIN {0} {1} x1".format(username, password))
+        line = self.command(f"LOGIN {username} {password} x1")
         line_match = self.login_response_re.match(line)
         if line_match:
             if line_match.group(2) == " OK":
@@ -662,7 +661,7 @@ class TCPProtocol:
                 # empty line
                 pass
             else:
-                raise ValueError("Invalid game summary line: {0}".format(line))
+                raise ValueError(f"Invalid game summary line: {line}")
 
         sfen = Exporter.sfen(position["pieces"], position["pieces_in_hand"], to_move_color_str, 1)
 
@@ -698,9 +697,7 @@ class TCPProtocol:
             from_square = "00"
         else:
             from_square = SQUARE_NAMES[move.from_square]
-        command = "{0}{1}{2}{3}".format(
-            COLOR_SYMBOLS[color], from_square, SQUARE_NAMES[move.to_square], PIECE_SYMBOLS[piece_type]
-        )
+        command = f"{COLOR_SYMBOLS[color]}{from_square}{SQUARE_NAMES[move.to_square]}{PIECE_SYMBOLS[piece_type]}"
         return self.command(command)
 
     def resign(self):
@@ -711,7 +708,7 @@ class TCPProtocol:
 
 class CSAHeartbeat(threading.Thread):
     def __init__(self, ping_target, sleep_duration, ping_duration):
-        super(CSAHeartbeat, self).__init__()
+        super().__init__()
         self.ping_timer = 0
         self.ping_target = ping_target
         self.sleep_duration = sleep_duration

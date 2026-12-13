@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 
 import random
 import sys
@@ -9,7 +8,7 @@ import shogi
 from shogi import CSA
 
 if len(sys.argv) != 4:
-    print('Usage: {0} host_name user_name password'.format(sys.argv[0]))
+    print(f'Usage: {sys.argv[0]} host_name user_name password')
     sys.exit(1)
 
 ct = CSA.TCPProtocol(sys.argv[1], 4081)
