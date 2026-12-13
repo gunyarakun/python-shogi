@@ -228,6 +228,13 @@ class ParserTest(unittest.TestCase):
                 CSA.Parser.parse_file(path)
 
 
+class ExporterTest(unittest.TestCase):
+    def test_sfen_pieces_in_hand(self):
+        position = CSA.Parser.parse_position(["PI", "P+00FU00FU00KA", "P-00KI00KI00KI"])
+        sfen = CSA.Exporter.sfen(position["pieces"], position["pieces_in_hand"], "+", 1)
+        self.assertEqual(sfen, "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b 2PB3g 1")
+
+
 TEST_SUMMARY = {
     "names": ["kiki_no_onaka_black", "kiki_no_omata_white"],
     "sfen": "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",

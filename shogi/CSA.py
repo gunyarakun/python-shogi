@@ -556,7 +556,7 @@ class Exporter:
             for piece_type in p.keys():
                 if p[piece_type] > 1:
                     sfen.append(str(p[piece_type]))
-                elif p[piece_type] >= 1:
+                if p[piece_type] >= 1:
                     piece = shogi.Piece(piece_type, color)
                     sfen.append(piece.symbol())
         if pih_len == 0:
