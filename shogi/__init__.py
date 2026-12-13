@@ -1181,9 +1181,6 @@ class Board:
         """
         move = self.move_stack.pop()
 
-        # Update transposition table.
-        self.transpositions.subtract((self.zobrist_hash(),))
-
         # Decrement move number.
         self.move_number -= 1
 
@@ -1195,6 +1192,9 @@ class Board:
         if not move:
             self.turn ^= 1
             return move
+
+        # Update transposition table. Null moves are not recorded in push().
+        self.transpositions.subtract((self.zobrist_hash(),))
 
         # Restore the source square.
         piece_type = self.piece_type_at(move.to_square)
