@@ -1,6 +1,23 @@
 #!/bin/sh
-make format
+# Lint and format the staged Python files.
+#
+# Partially staged files are only checked, because `git add` after formatting
+# would stage the rest of the changes.
 
-for FILE in `git diff --cached --name-only --diff-filter=ACM`; do
-  git add $FILE
-done
+git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR -- '*.py' | {
+  status=0
+  while IFS= read -r file; do
+    if git diff --quiet -- "$file"; then
+      uv run --quiet ruff check --quiet --fix "$file" </dev/null &&
+        uv run --quiet ruff format --quiet "$file" </dev/null &&
+        git add -- "$file" || status=1
+    else
+      git show ":$file" | uv run --quiet ruff check --quiet --stdin-filename "$file" - &&
+        git show ":$file" | uv run --quiet ruff format --quiet --check --stdin-filename "$file" - || {
+        echo "$file: The staged part has lint errors or is not formatted. Fix it and stage it again."
+        status=1
+      }
+    fi
+  done
+  exit $status
+}
