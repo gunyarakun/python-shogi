@@ -17,6 +17,7 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 import collections
+import warnings
 
 from .Consts import *
 from .Move import *
@@ -945,7 +946,7 @@ class Board:
         golds=True,
         bishops=True,
         rooks=True,
-        king=True,
+        kings=True,
         prom_pawns=True,
         prom_lances=True,
         prom_knights=True,
@@ -959,7 +960,12 @@ class Board:
         golds_drop=True,
         bishops_drop=True,
         rooks_drop=True,
+        king=None,
     ):
+        if king is not None:
+            warnings.warn("king is deprecated, use kings instead", DeprecationWarning, stacklevel=2)
+            kings = king
+
         return (
             move
             for move in self.generate_pseudo_legal_moves(
@@ -970,7 +976,7 @@ class Board:
                 golds,
                 bishops,
                 rooks,
-                king,
+                kings,
                 prom_pawns,
                 prom_lances,
                 prom_knights,
