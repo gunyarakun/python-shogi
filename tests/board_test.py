@@ -117,6 +117,38 @@ class BoardTestCase(unittest.TestCase):
         self.assertFalse(board.is_suicide_or_check_by_dropping_pawn(shogi.Move.from_usi("P*9b")))
         self.assertEqual(len(board.legal_moves), 77)
 
+    def test_check_by_dropping_pawn_with_pinned_piece(self):
+        def assert_drop_is_illegal(sfen, usi):
+            board = shogi.Board(sfen)
+            move = shogi.Move.from_usi(usi)
+            self.assertTrue(board.is_suicide_or_check_by_dropping_pawn(move))
+            self.assertNotIn(move, board.legal_moves)
+
+        def assert_drop_is_legal(sfen, usi):
+            board = shogi.Board(sfen)
+            move = shogi.Move.from_usi(usi)
+            self.assertFalse(board.is_suicide_or_check_by_dropping_pawn(move))
+            self.assertIn(move, board.legal_moves)
+
+        # the only piece attacking the dropped pawn is pinned, so it cannot capture the pawn
+        with self.subTest("pinned by a rook"):
+            assert_drop_is_illegal("kgR6/9/1G7/9/9/9/9/9/9 b P 1", "P*9b")
+        with self.subTest("pinned by a rook, white to move"):
+            assert_drop_is_illegal("9/9/9/9/9/9/7g1/9/6rGK w p 1", "P*1h")
+        with self.subTest("reported position"):
+            assert_drop_is_illegal(
+                "ln1p4b/r4+P1s+P/1p2+B1p2/p1P1g1ks+R/1P3p1p1/S3G3P/PLGP1n+nGN/L3KPS2/2+p3+l1+p b Pp 153",
+                "P*3e",
+            )
+
+        # the rook is pinned by the lance, but it can capture the pawn along the pin
+        with self.subTest("capture along the pin"):
+            assert_drop_is_legal("kn7/9/1G7/r8/9/9/9/9/L8 b P 1", "P*9b")
+
+        # the gold is pinned, but the rook can capture the pawn
+        with self.subTest("another piece is not pinned"):
+            assert_drop_is_legal("kgR6/9/1G7/r8/9/9/9/9/9 b P 1", "P*9b")
+
     def test_lance_move(self):
         board = shogi.Board("9/9/9/9/4L4/9/9/9/9 b - 1")
         self.assertEqual(len(board.legal_moves), 6)
