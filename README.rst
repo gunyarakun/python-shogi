@@ -319,6 +319,14 @@ Update the version in ``pyproject.toml`` and ``uv.lock``:
 
   uv version --bump patch  # or minor, major
 
+Commit the change, tag it and push them:
+
+::
+
+  git commit -m "v$(uv version --short)" pyproject.toml uv.lock
+  git tag -a "v$(uv version --short)" -m "v$(uv version --short)"
+  git push origin master "v$(uv version --short)"
+
 Build and upload the package. The API tokens are passed to ``uv publish``:
 
 ::
