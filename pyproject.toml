@@ -1,6 +1,6 @@
 [project]
 name = "python-shogi"
-version = "1.2.1"
+version = "1.2.2"
 description = "A pure Python shogi library with move generation and validation and handling of common formats."
 readme = "README.rst"
 license = "GPL-3.0-only"
