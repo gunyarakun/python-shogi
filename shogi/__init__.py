@@ -75,6 +75,11 @@ PIECE_PROMOTED = [
     None,
 ]
 
+# Promoted pieces get back to unpromoted ones when they are captured.
+PIECE_UNPROMOTED = [
+    PIECE_PROMOTED.index(piece_type) if piece_type >= PROM_PAWN else piece_type for piece_type in PIECE_TYPES_WITH_NONE
+]
+
 NUMBER_JAPANESE_NUMBER_SYMBOLS = ["０", "１", "２", "３", "４", "５", "６", "７", "８", "９"]
 NUMBER_JAPANESE_KANJI_SYMBOLS = [
     "零",
@@ -449,6 +454,29 @@ for s in SQUARES:
 
         BB_R45_ATTACKS[s][b] = mask
 
+
+def _squares_between(from_square, to_square):
+    """
+    Gets a mask of the squares strictly between two squares on the same rank,
+    file or diagonal. It's empty when the squares are not aligned.
+    """
+    file_diff = file_index(to_square) - file_index(from_square)
+    rank_diff = rank_index(to_square) - rank_index(from_square)
+    distance = max(abs(file_diff), abs(rank_diff))
+    if distance == 0 or abs(file_diff) not in (0, distance) or abs(rank_diff) not in (0, distance):
+        return BB_VOID
+    step = (to_square - from_square) // distance
+    between = BB_VOID
+    for q in range(from_square + step, to_square, step):
+        between |= BB_SQUARES[q]
+    return between
+
+
+BB_BETWEEN = [[_squares_between(s, q) for q in SQUARES] for s in SQUARES]
+
+# Squares where a piece can promote when it moves from or to there.
+BB_PROMOTION_ZONES = [BB_RANK_A | BB_RANK_B | BB_RANK_C, BB_RANK_G | BB_RANK_H | BB_RANK_I]
+
 try:
     from gmpy2 import bit_scan1 as bit_scan
     from gmpy2 import popcount as pop_count
@@ -457,18 +485,19 @@ except ImportError:
         from gmpy import popcount as pop_count
         from gmpy import scan1 as bit_scan
     except ImportError:
+        if hasattr(int, "bit_count"):
+            # Python 3.10 or later
+            pop_count = int.bit_count
+        else:
 
-        def pop_count(b):
-            return bin(b).count("1")
+            def pop_count(b):
+                return bin(b).count("1")
 
         def bit_scan(b, n=0):
-            string = bin(b)
-            length = len(string)
-            r = string.rfind("1", 0, length - n)
-            if r == -1:
+            b >>= n
+            if not b:
                 return -1
-            else:
-                return length - r - 1
+            return (b & -b).bit_length() - 1 + n
 
 
 def can_promote(square, piece_type, color):
@@ -497,6 +526,16 @@ def can_move_without_promotion(to_square, piece_type, color):
         )
 
 
+# Squares where a piece can be without promotion, by color and piece type.
+BB_UNPROMOTED_SQUARES = [
+    [
+        sum(BB_SQUARES[square] for square in SQUARES if can_move_without_promotion(square, piece_type, color))
+        for piece_type in PIECE_TYPES_WITH_NONE
+    ]
+    for color in COLORS
+]
+
+
 class Occupied:
     def __init__(self, occupied_by_black, occupied_by_white):
         self.by_color = [occupied_by_black, occupied_by_white]
@@ -521,9 +560,20 @@ class Occupied:
     def ixor(self, mask, color, square):
         self.bits ^= mask
         self.by_color[color] ^= mask
-        self.l90 ^= BB_SQUARES[SQUARES_L90[square]]
-        self.r45 ^= BB_SQUARES[SQUARES_R45[square]]
-        self.l45 ^= BB_SQUARES[SQUARES_L45[square]]
+        self.l90 ^= BB_SQUARES_L90[square]
+        self.r45 ^= BB_SQUARES_R45[square]
+        self.l45 ^= BB_SQUARES_L45[square]
+
+    def without(self, color, square):
+        """Gets a copy where the piece of the given color at the given square is removed."""
+        occupied = Occupied.__new__(Occupied)
+        occupied.by_color = self.by_color[:]
+        occupied.bits = self.bits
+        occupied.l45 = self.l45
+        occupied.r45 = self.r45
+        occupied.l90 = self.l90
+        occupied.ixor(BB_SQUARES[square], color, square)
+        return occupied
 
     def non_occupied(self):
         return ~self.bits & BB_ALL
@@ -649,14 +699,12 @@ class Board:
 
     def add_piece_into_hand(self, piece_type, color, count=1):
         p = self.pieces_in_hand[color]
-        if piece_type >= PROM_PAWN:
-            piece_type = PIECE_PROMOTED.index(piece_type)
+        piece_type = PIECE_UNPROMOTED[piece_type]
         p[piece_type] += count
 
     def remove_piece_from_hand(self, piece_type, color):
         p = self.pieces_in_hand[color]
-        if piece_type >= PROM_PAWN:
-            piece_type = PIECE_PROMOTED.index(piece_type)
+        piece_type = PIECE_UNPROMOTED[piece_type]
         p[piece_type] -= 1
         if p[piece_type] == 0:
             del p[piece_type]
@@ -664,8 +712,7 @@ class Board:
             raise ValueError(f"The piece is not in hand: {Piece(piece_type, self.turn)}")
 
     def has_piece_in_hand(self, piece_type, color):
-        if piece_type >= PROM_PAWN:
-            piece_type = PIECE_PROMOTED.index(piece_type)
+        piece_type = PIECE_UNPROMOTED[piece_type]
         return piece_type in self.pieces_in_hand[color]
 
     def remove_piece_at(self, square, into_hand=False):
@@ -680,21 +727,21 @@ class Board:
 
         mask = BB_SQUARES[square]
 
-        self.piece_bb[piece_type] ^= mask
-
         color = int(bool(self.occupied[WHITE] & mask))
 
         self.pieces[square] = NONE
-        self.occupied.ixor(mask, color, square)
+        self._toggle_piece(piece_type, color, square)
 
+    def _toggle_piece(self, piece_type, color, square):
+        """
+        Puts a piece on a vacant square or removes it, except for updating
+        `pieces` and `king_squares`.
+        """
+        mask = BB_SQUARES[square]
+        self.piece_bb[piece_type] ^= mask
+        self.occupied.ixor(mask, color, square)
         # Update incremental zobrist hash.
-        if color == BLACK:
-            piece_index = (piece_type - 1) * 2
-        else:
-            piece_index = (piece_type - 1) * 2 + 1
-        self.incremental_zobrist_hash ^= DEFAULT_RANDOM_ARRAY[
-            81 * piece_index + 9 * rank_index(square) + file_index(square)
-        ]
+        self.incremental_zobrist_hash ^= DEFAULT_RANDOM_ARRAY[81 * ((piece_type - 1) * 2 + color) + square]
 
     def set_piece_at(self, square, piece, from_hand=False, into_hand=False):
         """Sets a piece at the given square. An existing piece is replaced."""
@@ -705,25 +752,10 @@ class Board:
 
         self.pieces[square] = piece.piece_type
 
-        mask = BB_SQUARES[square]
-
-        piece_type = piece.piece_type
-
-        self.piece_bb[piece_type] |= mask
-
-        if piece_type == KING:
+        if piece.piece_type == KING:
             self.king_squares[piece.color] = square
 
-        self.occupied.ixor(mask, piece.color, square)
-
-        # Update incremental zorbist hash.
-        if piece.color == BLACK:
-            piece_index = (piece.piece_type - 1) * 2
-        else:
-            piece_index = (piece.piece_type - 1) * 2 + 1
-        self.incremental_zobrist_hash ^= DEFAULT_RANDOM_ARRAY[
-            81 * piece_index + 9 * rank_index(square) + file_index(square)
-        ]
+        self._toggle_piece(piece.piece_type, piece.color, square)
 
     def generate_pseudo_legal_moves(
         self,
@@ -768,49 +800,152 @@ class Board:
         ]
         drop_flags = [False, pawns_drop, lances_drop, knights_drop, silvers_drop, golds_drop, bishops_drop, rooks_drop]
 
-        for piece_type in PIECE_TYPES:
-            # piece move
-            if move_flags[piece_type]:
-                movers = self.piece_bb[piece_type] & self.occupied[self.turn]
-                from_square = bit_scan(movers)
+        return self._generate_moves(move_flags, drop_flags, False)
 
-                while from_square != -1 and from_square is not None:
-                    moves = (
-                        Board.attacks_from(piece_type, from_square, self.occupied, self.turn)
-                        & ~self.occupied[self.turn]
-                    )
-                    to_square = bit_scan(moves)
-                    while to_square != -1 and to_square is not None:
-                        if can_move_without_promotion(to_square, piece_type, self.turn):
-                            yield Move(from_square, to_square)
-                        if can_promote(from_square, piece_type, self.turn) or can_promote(
-                            to_square, piece_type, self.turn
-                        ):
-                            yield Move(from_square, to_square, True)
-                        to_square = bit_scan(moves, to_square + 1)
-                    from_square = bit_scan(movers, from_square + 1)
+    def _generate_moves(self, move_flags, drop_flags, legal):
+        restrictions = None
+        if legal:
+            if self._is_king_edited():
+                for move in self._generate_moves(move_flags, drop_flags, False):
+                    if not self.is_suicide_or_check_by_dropping_pawn(move):
+                        yield move
+                return
+            restrictions = self._legal_move_restrictions()
 
-        # Drop pieces in hand.
-        moves = self.occupied.non_occupied()
-        to_square = bit_scan(moves)
+        # NOTE: The bits are scanned inline instead of using bit_scan(), because
+        # function calls are the bottleneck here.
+        for from_square, unpromoted, promoted in self._move_targets(move_flags, restrictions):
+            targets = unpromoted | promoted
+            while targets:
+                to_mask = targets & -targets
+                targets ^= to_mask
+                to_square = to_mask.bit_length() - 1
+                if to_mask & unpromoted:
+                    yield Move(from_square, to_square)
+                if to_mask & promoted:
+                    yield Move(from_square, to_square, True)
 
-        while to_square != -1 and to_square is not None:
-            for piece_type in range(PAWN, KING):
-                # Check having the piece in hand, can move after place
-                # and double pawn
-                if (
-                    drop_flags[piece_type]
-                    and self.has_piece_in_hand(piece_type, self.turn)
-                    and can_move_without_promotion(to_square, piece_type, self.turn)
-                    and not self.is_double_pawn(to_square, piece_type)
-                ):
+        drops = self._drop_targets(drop_flags, restrictions)
+        targets = BB_VOID
+        for _, squares in drops:
+            targets |= squares
+        while targets:
+            to_mask = targets & -targets
+            targets ^= to_mask
+            to_square = to_mask.bit_length() - 1
+            for piece_type, squares in drops:
+                if squares & to_mask:
                     yield Move(None, to_square, False, piece_type)
 
-            to_square = bit_scan(moves, to_square + 1)
+    def _count_moves(self, legal):
+        """Counts the moves without generating them."""
+        move_flags = [True] * len(PIECE_TYPES_WITH_NONE)
+        restrictions = None
+        if legal:
+            if self._is_king_edited():
+                return sum(1 for _ in self._generate_moves(move_flags, move_flags, True))
+            restrictions = self._legal_move_restrictions()
+
+        count = 0
+        for _, unpromoted, promoted in self._move_targets(move_flags, restrictions):
+            count += pop_count(unpromoted)
+            if promoted:
+                count += pop_count(promoted)
+        for _, squares in self._drop_targets(move_flags, restrictions):
+            count += pop_count(squares)
+        return count
+
+    def _move_targets(self, move_flags, restrictions):
+        """
+        Generates tuples of a square of a piece, a mask of the squares where it
+        can move without promotion and a mask of the squares where it can move
+        with promotion. The moves are legal if `restrictions` are given, or
+        pseudo legal otherwise.
+        """
+        turn = self.turn
+        occupied = self.occupied
+        own = occupied[turn]
+        promotion_zone = BB_PROMOTION_ZONES[turn]
+        if restrictions:
+            evasions, pinned, occupied_without_king = restrictions
+        else:
+            evasions, pinned, occupied_without_king = BB_ALL, {}, None
+
+        for piece_type in PIECE_TYPES:
+            if not move_flags[piece_type]:
+                continue
+            movers = self.piece_bb[piece_type] & own
+            is_restricted_king = piece_type == KING and occupied_without_king is not None
+            allowed = ~own if is_restricted_king else ~own & evasions
+            if not movers or not allowed:
+                continue
+
+            unpromoted_squares = BB_UNPROMOTED_SQUARES[turn][piece_type]
+            is_promotable = PIECE_PROMOTED[piece_type] is not None
+
+            while movers:
+                from_mask = movers & -movers
+                movers ^= from_mask
+                from_square = from_mask.bit_length() - 1
+
+                targets = Board.attacks_from(piece_type, from_square, occupied, turn) & allowed
+                if from_square in pinned:
+                    targets &= pinned[from_square]
+                if is_restricted_king:
+                    targets = self._safe_squares(targets, occupied_without_king)
+                if not targets:
+                    continue
+
+                if not is_promotable:
+                    yield from_square, targets, BB_VOID
+                elif from_mask & promotion_zone:
+                    yield from_square, targets & unpromoted_squares, targets
+                else:
+                    yield from_square, targets & unpromoted_squares, targets & promotion_zone
+
+    def _drop_targets(self, drop_flags, restrictions):
+        """
+        Gets a list of tuples of a piece type in hand and a mask of the squares
+        where it can be dropped.
+        """
+        turn = self.turn
+        hand = self.pieces_in_hand[turn]
+        if not hand:
+            return []
+
+        vacant = self.occupied.non_occupied()
+        if restrictions:
+            vacant &= restrictions[0]
+        if not vacant:
+            return []
+
+        drops = []
+        for piece_type in range(PAWN, KING):
+            if not drop_flags[piece_type] or piece_type not in hand:
+                continue
+            squares = vacant & BB_UNPROMOTED_SQUARES[turn][piece_type]
+            if piece_type == PAWN:
+                squares &= ~self._pawn_files(turn)
+                if restrictions:
+                    squares &= ~self._pawn_drop_checkmate_mask(squares)
+            drops.append((piece_type, squares))
+        return drops
+
+    def _pawn_files(self, color):
+        """Gets a mask of the files which have an unpromoted pawn of the given color."""
+        pawns = self.piece_bb[PAWN] & self.occupied[color]
+        files = BB_VOID
+        for bb_file in BB_FILES:
+            if pawns & bb_file:
+                files |= bb_file
+        return files
 
     def is_attacked_by(self, color, square, piece_types=PIECE_TYPES):
         if square is None:
             return False
+
+        if piece_types is PIECE_TYPES:
+            return bool(self._attacker_mask(color, square, self.occupied))
 
         for piece_type in piece_types:
             is_attacked = (
@@ -824,10 +959,42 @@ class Board:
         return False
 
     def attacker_mask(self, color, square):
-        attackers = BB_VOID
-        for piece_type in PIECE_TYPES:
-            attackers |= Board.attacks_from(piece_type, square, self.occupied, color ^ 1) & self.piece_bb[piece_type]
-        return attackers & self.occupied[color]
+        return self._attacker_mask(color, square, self.occupied)
+
+    def _attacker_mask(self, color, square, occupied):
+        """
+        Gets a mask of the pieces of the given color attacking the square.
+        `occupied` is used only for blocking the sliding pieces.
+        """
+        piece_bb = self.piece_bb
+        own = self.occupied.by_color[color]
+        # Squares from which a piece attacks the square are the squares which
+        # the same piece of the other side on the square attacks.
+        other = color ^ 1
+
+        golds = (
+            piece_bb[GOLD] | piece_bb[PROM_PAWN] | piece_bb[PROM_LANCE] | piece_bb[PROM_KNIGHT] | piece_bb[PROM_SILVER]
+        )
+        kings = piece_bb[KING] | piece_bb[PROM_BISHOP] | piece_bb[PROM_ROOK]
+        attackers = (
+            (BB_PAWN_ATTACKS[other][square] & piece_bb[PAWN])
+            | (BB_KNIGHT_ATTACKS[other][square] & piece_bb[KNIGHT])
+            | (BB_SILVER_ATTACKS[other][square] & piece_bb[SILVER])
+            | (BB_GOLD_ATTACKS[other][square] & golds)
+            | (BB_KING_ATTACKS[square] & kings)
+        )
+
+        lances = piece_bb[LANCE] & own
+        if lances:
+            attackers |= Board.attacks_from(LANCE, square, occupied, other) & lances
+        bishops = (piece_bb[BISHOP] | piece_bb[PROM_BISHOP]) & own
+        if bishops:
+            attackers |= Board.attacks_from(BISHOP, square, occupied, other) & bishops
+        rooks = (piece_bb[ROOK] | piece_bb[PROM_ROOK]) & own
+        if rooks:
+            attackers |= Board.attacks_from(ROOK, square, occupied, other) & rooks
+
+        return attackers & own
 
     def attackers(self, color, square):
         return SquareSet(self.attacker_mask(color, square))
@@ -937,6 +1104,95 @@ class Board:
 
         return True
 
+    def _pinned_pieces(self, color, king_square):
+        """
+        Gets a dict from the squares of the pinned pieces of the given color to
+        masks of the squares where they can move without exposing the king.
+        """
+        piece_bb = self.piece_bb
+        # Sliding pieces which attack the king if there are no other pieces.
+        pinners = self.occupied[color ^ 1] & (
+            (BB_LANCE_ATTACKS[color][king_square][0] & piece_bb[LANCE])
+            | (
+                (BB_R45_ATTACKS[king_square][0] | BB_L45_ATTACKS[king_square][0])
+                & (piece_bb[BISHOP] | piece_bb[PROM_BISHOP])
+            )
+            | (
+                (BB_RANK_ATTACKS[king_square][0] | BB_FILE_ATTACKS[king_square][0])
+                & (piece_bb[ROOK] | piece_bb[PROM_ROOK])
+            )
+        )
+
+        pinned = {}
+        while pinners:
+            pinner = pinners & -pinners
+            pinners ^= pinner
+            between = BB_BETWEEN[king_square][pinner.bit_length() - 1]
+            blockers = between & self.occupied.bits
+            # Only one piece is between them, and it's ours.
+            if blockers & self.occupied[color] and not blockers & (blockers - 1):
+                pinned[blockers.bit_length() - 1] = between | pinner
+        return pinned
+
+    def _is_king_edited(self):
+        """
+        Checks if the side to move has another number of kings than expected.
+        It happens only if the position was edited.
+        """
+        king_square = self.king_squares[self.turn]
+        if king_square is None:
+            return False
+        return self.piece_bb[KING] & self.occupied[self.turn] != BB_SQUARES[king_square]
+
+    def _legal_move_restrictions(self):
+        """
+        Gets restrictions which make pseudo legal moves legal:
+
+        - A mask of the squares where pieces besides king can move or be dropped
+        - A dict from the squares of the pinned pieces to their possible squares
+        - The occupied squares without our king, or None if there is no king
+
+        Checks and pins are calculated only once here, so that moves don't have
+        to be pushed.
+        """
+        turn = self.turn
+        king_square = self.king_squares[turn]
+        if king_square is None:
+            return BB_ALL, {}, None
+
+        evasions = BB_ALL
+        checkers = self.attacker_mask(turn ^ 1, king_square)
+        if checkers & (checkers - 1):
+            # Only king can move on double check.
+            evasions = BB_VOID
+        elif checkers:
+            # Capture the checker or block the check.
+            evasions = checkers | BB_BETWEEN[king_square][checkers.bit_length() - 1]
+
+        # King can't hide behind itself.
+        return evasions, self._pinned_pieces(turn, king_square), self.occupied.without(turn, king_square)
+
+    def _safe_squares(self, squares, occupied):
+        """Gets a mask of the squares which the other side doesn't attack."""
+        safe = BB_VOID
+        while squares:
+            mask = squares & -squares
+            squares ^= mask
+            if not self._attacker_mask(self.turn ^ 1, mask.bit_length() - 1, occupied):
+                safe |= mask
+        return safe
+
+    def _pawn_drop_checkmate_mask(self, squares):
+        """Gets a mask of the square where dropping a pawn gives checkmate."""
+        king_square = self.king_squares[self.turn ^ 1]
+        if king_square is None:
+            return BB_VOID
+        # A dropped pawn gives check only on this square.
+        mask = squares & BB_PAWN_ATTACKS[self.turn ^ 1][king_square]
+        if mask and self.is_suicide_or_check_by_dropping_pawn(Move(None, mask.bit_length() - 1, False, PAWN)):
+            return mask
+        return BB_VOID
+
     def generate_legal_moves(
         self,
         pawns=True,
@@ -966,33 +1222,26 @@ class Board:
             warnings.warn("king is deprecated, use kings instead", DeprecationWarning, stacklevel=2)
             kings = king
 
-        return (
-            move
-            for move in self.generate_pseudo_legal_moves(
-                pawns,
-                lances,
-                knights,
-                silvers,
-                golds,
-                bishops,
-                rooks,
-                kings,
-                prom_pawns,
-                prom_lances,
-                prom_knights,
-                prom_silvers,
-                prom_bishops,
-                prom_rooks,
-                pawns_drop,
-                lances_drop,
-                knights_drop,
-                silvers_drop,
-                golds_drop,
-                bishops_drop,
-                rooks_drop,
-            )
-            if not self.is_suicide_or_check_by_dropping_pawn(move)
-        )
+        move_flags = [
+            False,
+            pawns,
+            lances,
+            knights,
+            silvers,
+            golds,
+            bishops,
+            rooks,
+            kings,
+            prom_pawns,
+            prom_lances,
+            prom_knights,
+            prom_silvers,
+            prom_bishops,
+            prom_rooks,
+        ]
+        drop_flags = [False, pawns_drop, lances_drop, knights_drop, silvers_drop, golds_drop, bishops_drop, rooks_drop]
+
+        return self._generate_moves(move_flags, drop_flags, True)
 
     def is_pseudo_legal(self, move):
         # Null moves are not pseudo legal.
@@ -1169,29 +1418,41 @@ class Board:
             self.turn ^= 1
             return
 
+        turn = self.turn
+        to_square = move.to_square
+
         if move.drop_piece_type:
             # Drops.
             piece_type = move.drop_piece_type
-            from_hand = True
+            self.remove_piece_from_hand(piece_type, turn)
         else:
-            # Promotion.
-            piece_type = self.piece_type_at(move.from_square)
-            from_hand = False
+            from_square = move.from_square
+            piece_type = self.pieces[from_square]
 
+            # Remove piece from source square.
+            if piece_type:
+                self.pieces[from_square] = NONE
+                self._toggle_piece(piece_type, turn, from_square)
+
+            # Promotion.
             if move.promotion:
                 piece_type = PIECE_PROMOTED[piece_type]
 
-            # Remove piece from target square.
-            self.remove_piece_at(move.from_square, False)
+        # Capture.
+        if captured_piece:
+            self.remove_piece_at(to_square, True)
 
         # Put piece on target square.
-        self.set_piece_at(move.to_square, Piece(piece_type, self.turn), from_hand, True)
+        self.pieces[to_square] = piece_type
+        self._toggle_piece(piece_type, turn, to_square)
+        if piece_type == KING:
+            self.king_squares[turn] = to_square
 
         # Swap turn.
-        self.turn ^= 1
+        self.turn = turn ^ 1
 
         # Update transposition table.
-        self.transpositions.update((self.zobrist_hash(),))
+        self.transpositions[self.zobrist_hash()] += 1
 
     def pop(self):
         """
@@ -1212,27 +1473,36 @@ class Board:
             return move
 
         # Update transposition table. Null moves are not recorded in push().
-        self.transpositions.subtract((self.zobrist_hash(),))
+        self.transpositions[self.zobrist_hash()] -= 1
+
+        turn = captured_piece_color ^ 1
+        to_square = move.to_square
+
+        # Remove piece from target square.
+        piece_type = self.pieces[to_square]
+        self._toggle_piece(piece_type, turn, to_square)
 
         # Restore the source square.
-        piece_type = self.piece_type_at(move.to_square)
-        if move.promotion:
-            piece_type = PIECE_PROMOTED.index(piece_type)
-
         if move.from_square is None:
-            self.add_piece_into_hand(piece_type, self.turn ^ 1)
+            self.add_piece_into_hand(piece_type, turn)
         else:
-            self.set_piece_at(move.from_square, Piece(piece_type, self.turn ^ 1))
+            if move.promotion:
+                piece_type = PIECE_UNPROMOTED[piece_type]
+            self.pieces[move.from_square] = piece_type
+            self._toggle_piece(piece_type, turn, move.from_square)
+            if piece_type == KING:
+                self.king_squares[turn] = move.from_square
 
         # Restore target square.
+        self.pieces[to_square] = captured_piece_type
         if captured_piece_type:
-            self.remove_piece_from_hand(captured_piece_type, captured_piece_color ^ 1)
-            self.set_piece_at(move.to_square, Piece(captured_piece_type, captured_piece_color))
-        else:
-            self.remove_piece_at(move.to_square)
+            self.remove_piece_from_hand(captured_piece_type, turn)
+            self._toggle_piece(captured_piece_type, captured_piece_color, to_square)
+            if captured_piece_type == KING:
+                self.king_squares[captured_piece_color] = to_square
 
         # Swap turn.
-        self.turn ^= 1
+        self.turn = turn
 
         return move
 
@@ -1541,19 +1811,22 @@ class Board:
         # pieces in hand pattern is
         # 19 * 5 * 5 * 5 * 5 * 3 * 3 = 106875 < pow(2, 17)
         # just checking black side is okay in normal state
-        i = (
-            self.pieces_in_hand[BLACK][ROOK] * 35625
-            + self.pieces_in_hand[BLACK][BISHOP] * 11875
-            + self.pieces_in_hand[BLACK][GOLD] * 2375
-            + self.pieces_in_hand[BLACK][SILVER] * 475
-            + self.pieces_in_hand[BLACK][KNIGHT] * 95
-            + self.pieces_in_hand[BLACK][LANCE] * 19
-            + self.pieces_in_hand[BLACK][PAWN]
-        )
-        bit = bit_scan(i)
-        while bit != -1 and bit is not None:
-            zobrist_hash ^= array[2269 + bit]
-            bit = bit_scan(i, bit + 1)
+        hand = self.pieces_in_hand[BLACK]
+        if hand:
+            # Counter.get() is faster than Counter[] for missing pieces.
+            i = (
+                hand.get(ROOK, 0) * 35625
+                + hand.get(BISHOP, 0) * 11875
+                + hand.get(GOLD, 0) * 2375
+                + hand.get(SILVER, 0) * 475
+                + hand.get(KNIGHT, 0) * 95
+                + hand.get(LANCE, 0) * 19
+                + hand.get(PAWN, 0)
+            )
+            while i:
+                lowest = i & -i
+                i ^= lowest
+                zobrist_hash ^= array[2268 + lowest.bit_length()]
 
         return zobrist_hash
 
@@ -1591,9 +1864,8 @@ class PseudoLegalMoveGenerator:
         except StopIteration:
             return False
 
-    # TODO: Counting without generating actual moves
     def __len__(self):
-        return sum(1 for _ in self)
+        return self.board._count_moves(False)
 
     def __iter__(self):
         return self.board.generate_pseudo_legal_moves()
@@ -1614,12 +1886,7 @@ class LegalMoveGenerator:
             return False
 
     def __len__(self):
-        count = 0
-
-        for move in self.board.generate_legal_moves():
-            count += 1
-
-        return count
+        return self.board._count_moves(True)
 
     def __iter__(self):
         return self.board.generate_legal_moves()

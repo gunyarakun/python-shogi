@@ -73,6 +73,16 @@ class PerftTestCase(unittest.TestCase):
         board = shogi.Board("l7l/5bS2/p1np5/6Sk1/4p2B1/PSpPPn1G1/1P1G2g1N/2+l6/L1KN1+r3 b R3Pgs7p 1")
         self.assertEqual(perft(board, 1), 1)
 
+    def test_8(self):
+        board = shogi.Board()
+        self.assertEqual(perft(board, 3), 25470)
+
+    def test_9(self):
+        # many checks, pins and drops
+        board = shogi.Board("l6nl/5+P1gk/2np1S3/p1p4Pp/3P2Sp1/1PPb2P1P/P5GS1/R8/LN4bKL w GR5pnsg 1")
+        self.assertEqual(perft(board, 1), 207)
+        self.assertEqual(perft(board, 2), 28684)
+
 
 if __name__ == "__main__":
     unittest.main()
