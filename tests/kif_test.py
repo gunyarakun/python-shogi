@@ -20,6 +20,7 @@ import shutil
 import tempfile
 import unittest
 
+import shogi
 from shogi import KIF
 
 TEST_KIF_STR = """開始日時：2006/12/15 21:03\r
@@ -882,7 +883,7 @@ TEST_KIF_81DOJO_RESULT = {
 
 TEST_KIF_CUSTOM_BOARD_RESULT = {
     "names": ["大内延介", "最新詰将棋２００選"],
-    "sfen": "8l/4R+B2k/7p1/6s2/9/9/9/9/9 w 1r1b4g3s4n3l17p 1",
+    "sfen": "8l/4R+B2k/7p1/6s2/9/9/9/9/9 b rb4g3s4n3l17p 1",
     "moves": ["4b3a"],
     "win": "-",
 }
@@ -900,6 +901,56 @@ class ParserTest(unittest.TestCase):
     def test_parse_str_81dojo(self):
         result = KIF.Parser.parse_str(TEST_KIF_81DOJO)
         self.assertEqual(result[0], TEST_KIF_81DOJO_RESULT)
+
+    def test_parse_custom_board(self):
+        for test_str in [TEST_KIF_CUSTOM_BOARD, TEST_KIF_CUSTOM_BOARD_SHOGI_GUI]:
+            result = KIF.Parser.parse_str(test_str)
+            self.assertEqual(result[0], TEST_KIF_CUSTOM_BOARD_RESULT)
+            board = shogi.Board(result[0]["sfen"])
+            self.assertEqual(board.sfen(), result[0]["sfen"])
+            self.assertEqual(board.turn, shogi.BLACK)
+            self.assertTrue(board.is_legal(shogi.Move.from_usi(result[0]["moves"][0])))
+
+    def test_parse_custom_board_white_to_move(self):
+        kif_str = """後手の持駒：金　歩二
+  ９ ８ ７ ６ ５ ４ ３ ２ １
++---------------------------+
+| ・ ・ ・ ・ ・ ・ ・ ・v竜|一
+| ・ ・ ・ ・ ・ ・ ・ ・ ・|二
+| ・ ・ ・ ・ ・ ・ ・ ・ ・|三
+| ・ ・ ・ ・ ・ ・ ・ ・ ・|四
+| ・ ・ ・ ・ ・ ・ ・ ・ ・|五
+| ・ ・ ・ ・ ・ ・ ・ ・ ・|六
+| ・ ・ ・ ・ ・ ・ ・ ・ ・|七
+| ・ ・ ・ ・ ・ ・ ・ ・ ・|八
+| ・ ・ ・ ・ ・ ・ ・ ・ 王|九
++---------------------------+
+先手の持駒：飛　銀二
+後手番
+   1 ２八金打
+   2 投了
+"""
+        result = KIF.Parser.parse_str(kif_str)[0]
+        self.assertEqual(result["sfen"], "8+r/9/9/9/9/9/9/9/8K w R2Sg2p 1")
+        self.assertEqual(result["moves"], ["G*2h"])
+        self.assertEqual(result["win"], "w")
+        board = shogi.Board(result["sfen"])
+        self.assertEqual(board.turn, shogi.WHITE)
+        self.assertTrue(board.is_legal(shogi.Move.from_usi("G*2h")))
+
+        # White to move with 0 moves using 上手番 and trailing space
+        kif_uwate = kif_str.replace("後手番", "上手番　").replace("   1 ２八金打\n   2 投了\n", "")
+        result_uwate = KIF.Parser.parse_str(kif_uwate)[0]
+        self.assertEqual(result_uwate["sfen"], "8+r/9/9/9/9/9/9/9/8K w R2Sg2p 1")
+        self.assertEqual(result_uwate["moves"], [])
+
+    def test_parse_custom_board_handicap_other(self):
+        kif_other = TEST_KIF_CUSTOM_BOARD.replace("手合割：平手　　", "手合割：その他")
+        result = KIF.Parser.parse_str(kif_other)
+        self.assertEqual(result[0], TEST_KIF_CUSTOM_BOARD_RESULT)
+
+        with self.assertRaises(KIF.ParserException):
+            KIF.Parser.parse_str("手合割：その他\n")
 
     def test_parse_special_moves(self):
         # The second line is for white.
