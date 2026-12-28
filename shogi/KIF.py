@@ -65,7 +65,7 @@ class Parser:
 
     @staticmethod
     def parse_pieces_in_hand(target):
-        if target == "なし":  # None in japanese
+        if target.strip(" 　") == "なし":  # None in japanese
             return {}
 
         result = {}
@@ -84,7 +84,7 @@ class Parser:
 
     @staticmethod
     def parse_board_line(line):
-        board_line = line.split("|")[1].replace(" ", "")
+        board_line = line.split("|")[1].replace(" ", "").replace("王", "玉").replace("竜", "龍")
         line_sfen = ""
         square_skip = 0
         sente = True
@@ -140,7 +140,10 @@ class Parser:
 
             for key, quantity in pieces_in_hand[shogi.WHITE].items():
                 piece = shogi.PIECE_SYMBOLS[key].lower()
-                sfen = "".join((sfen, str(quantity), piece))
+                if quantity > 1:
+                    sfen = "".join((sfen, str(quantity), piece))
+                elif quantity == 1:
+                    sfen = "".join((sfen, piece))
         else:
             sfen = "".join((sfen, "-"))
 
@@ -210,12 +213,14 @@ class Parser:
 
         names = [None, None]
         pieces_in_hand = [{}, {}]
+        initial_turn = shogi.BLACK
         current_turn = shogi.BLACK
         sfen = shogi.STARTING_SFEN
         moves = []
         last_to_square = None
         win = None
         custom_sfen = False
+        has_custom_sfen = False
         kif_str = kif_str.replace("\r\n", "\n").replace("\r", "\n")
         for line in kif_str.split("\n"):
             if len(line) == 0 or line[0] == "*":
@@ -223,6 +228,7 @@ class Parser:
             elif line.count("+") == 2 and line.count("-") > 10:
                 if custom_sfen:
                     custom_sfen = False
+                    has_custom_sfen = True
                     # remove last slash
                     sfen = sfen[:-1]
                 else:
@@ -245,12 +251,11 @@ class Parser:
                 elif key == "後手の持駒" or key == "上手の持駒":  # gote or uwate's pieces in hand
                     # Second player's pieces in hand
                     pieces_in_hand[shogi.WHITE] = Parser.parse_pieces_in_hand(value)
-                elif key == "手合割":  # teai wari
+                elif key == "手合割" and not has_custom_sfen:  # teai wari
                     sfen = Parser.HANDYCAP_SFENS[value]
-                    if sfen is None:
-                        raise ParserException('Cannot support handycap type "other"')
-            elif line == "後手番":
+            elif line.rstrip(" 　") in ("後手番", "上手番"):
                 # Current turn is white
+                initial_turn = shogi.WHITE
                 current_turn = shogi.WHITE
             else:
                 (move, last_to_square, special_str) = Parser.parse_move_str(line, last_to_square)
@@ -285,9 +290,12 @@ class Parser:
                             win = "-"
             line_no += 1
 
+        if sfen is None:
+            raise ParserException('Cannot support handycap type "other"')
+
         # if using a custom sfen
         if len(sfen.split(" ")) == 1:
-            sfen = Parser.complete_custom_sfen(sfen, pieces_in_hand, current_turn)
+            sfen = Parser.complete_custom_sfen(sfen, pieces_in_hand, initial_turn)
 
         summary = {"names": names, "sfen": sfen, "moves": moves, "win": win}
 
