@@ -343,6 +343,13 @@ class TCPProtocolTest(unittest.TestCase):
         self.assertEqual(turn, shogi.BLACK)
         self.assertEqual(spend_time, None)
 
+    def test_parse_server_message_special_move_with_time(self):
+        tcp = CSA.TCPProtocol("127.0.0.1")
+        board = shogi.Board()
+        self.assertEqual(tcp.parse_server_message("%TORYO,T5", board), (None, None, None, CSA.TORYO))
+        self.assertEqual(tcp.parse_server_message("%KACHI,T3", board), (None, None, None, CSA.KACHI))
+        self.assertEqual(tcp.parse_server_message("#WIN", board), (None, None, None, CSA.WIN))
+
 
 if __name__ == "__main__":
     unittest.main()
