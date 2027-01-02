@@ -478,8 +478,8 @@ class CSAHeartbeatTest(unittest.TestCase):
     def test_ping_repeatedly(self):
         pinged = threading.Semaphore(0)
         target = Mock()
-        target.ping.side_effect = pinged.release
-        heartbeat = CSA.CSAHeartbeat(target, 0.001, 0.002)
+        target.ping_if_idle.side_effect = lambda duration: pinged.release()
+        heartbeat = CSA.CSAHeartbeat(target, 0.001, 60)
         # It must not prevent the process from exiting.
         self.assertTrue(heartbeat.daemon)
         heartbeat.start()
@@ -493,16 +493,38 @@ class CSAHeartbeatTest(unittest.TestCase):
 
     def test_stop_on_socket_error(self):
         target = Mock()
-        target.ping.side_effect = BrokenPipeError()
-        heartbeat = CSA.CSAHeartbeat(target, 0.001, 0.001)
+        target.ping_if_idle.side_effect = BrokenPipeError()
+        heartbeat = CSA.CSAHeartbeat(target, 0.001, 60)
         heartbeat.start()
         self.addCleanup(heartbeat.stop)
         heartbeat.join(5)
         self.assertFalse(heartbeat.is_alive())
-        target.ping.assert_called_once_with()
+        target.ping_if_idle.assert_called_once_with(60)
 
 
 class TCPProtocolSocketTest(unittest.TestCase):
+    def test_ping_if_idle(self):
+        # The server may regard an empty line within 30 seconds after any message as a foul.
+        self.assertGreater(CSA.PING_DURATION, 30)
+
+        tcp = CSA.TCPProtocol()
+        tcp.socket = Mock()
+        with patch.object(CSA.time, "monotonic") as monotonic:
+            monotonic.return_value = 1000
+            tcp.write("+7776FU\n")
+            for now, pinged in [(1001, False), (1059, False), (1060, True), (1061, False), (1120, True)]:
+                with self.subTest(now):
+                    tcp.socket.reset_mock()
+                    monotonic.return_value = now
+                    self.assertEqual(tcp.ping_if_idle(60), pinged)
+                    self.assertEqual(tcp.socket.sendall.called, pinged)
+
+            # A move postpones the next ping.
+            monotonic.return_value = 1179
+            tcp.write("+2726FU\n")
+            monotonic.return_value = 1180
+            self.assertFalse(tcp.ping_if_idle(60))
+
     def test_command(self):
         client, server = socket.socketpair()
         self.addCleanup(client.close)

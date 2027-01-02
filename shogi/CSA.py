@@ -576,7 +576,8 @@ class TCPProtocol:
     def __init__(self, host=None, port=0):
         self.heartbeat_thread = None
         # The heartbeat thread also writes.
-        self.write_lock = threading.Lock()
+        self.write_lock = threading.RLock()
+        self.last_write_time = time.monotonic()
         if host:
             self.open(host, port)
 
@@ -620,6 +621,7 @@ class TCPProtocol:
     def write(self, buf):
         with self.write_lock:
             self.socket.sendall(buf.encode("utf-8"))
+            self.last_write_time = time.monotonic()
 
     def read(self):
         buf = self.socket.recv(SOCKET_RECV_SIZE).decode("utf-8")
@@ -649,6 +651,21 @@ class TCPProtocol:
         # Don't read the response here, because this is called from the heartbeat
         # thread while the main thread may be waiting for a message.
         self.write("\n")
+
+    def ping_if_idle(self, duration):
+        """
+        Sends a ping if nothing has been sent for the duration in seconds.
+        Returns whether it's sent.
+
+        The server may regard an empty line as a foul if it's sent within 30
+        seconds after any message from the same client.
+        """
+        # Hold the lock not to send a ping just after a move from the main thread.
+        with self.write_lock:
+            if time.monotonic() - self.last_write_time < duration:
+                return False
+            self.ping()
+            return True
 
     login_username_re = re.compile(r"\A[-_0-9A-Za-z]+\Z")
     login_response_re = re.compile(r"\ALOGIN:([-_0-9A-Za-z]+)( OK)?\Z")
@@ -820,21 +837,17 @@ class CSAHeartbeat(threading.Thread):
     def __init__(self, ping_target, sleep_duration, ping_duration):
         super().__init__(daemon=True)
         self.stop_event = threading.Event()
-        self.ping_timer = 0
         self.ping_target = ping_target
         self.sleep_duration = sleep_duration
         self.ping_duration = ping_duration
 
     def run(self):
         while not self.stop_event.wait(self.sleep_duration):
-            self.ping_timer += self.sleep_duration
-            if self.ping_timer >= self.ping_duration:
-                self.ping_timer = 0
-                try:
-                    self.ping_target.ping()
-                except OSError:
-                    # The connection is closed. The main thread gets the error by itself.
-                    return
+            try:
+                self.ping_target.ping_if_idle(self.ping_duration)
+            except OSError:
+                # The connection is closed. The main thread gets the error by itself.
+                return
 
     def stop(self):
         self.stop_event.set()
