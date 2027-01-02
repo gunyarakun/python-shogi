@@ -476,6 +476,13 @@ class SquareSetTestCase(unittest.TestCase):
         self.assertTrue(squares != shogi.SquareSet(0b100))
         self.assertEqual(len({squares, shogi.SquareSet(0b101)}), 1)
 
+    def test_comparison_with_other_types(self):
+        squares = shogi.SquareSet(0b101)
+        for other in [None, "foo", [], object()]:
+            with self.subTest(other=other):
+                self.assertFalse(squares == other)
+                self.assertTrue(squares != other)
+
     def test_operators(self):
         a, b = 0b1100, 0b1010
         for name, op, inplace_op, expected in [
