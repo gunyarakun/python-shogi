@@ -831,9 +831,11 @@ class TCPProtocol:
         return self.command(command)
 
     def resign(self):
-        # TODO: check RESIGN
-        self.command("%TORYO")
-        match_result = self.read_line()  # noqa: F841
+        # The server sends e.g. %TORYO,T4, #RESIGN and #LOSE. Read until the result
+        # not to leave it for the next game.
+        line = self.command("%TORYO")
+        while line not in ["#WIN", "#LOSE", "#DRAW", "#CENSORED", "#CHUDAN"]:
+            line = self.read_line()
 
 
 class CSAHeartbeat(threading.Thread):
