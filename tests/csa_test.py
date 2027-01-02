@@ -18,6 +18,7 @@
 import os
 import socket
 import tempfile
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
@@ -442,12 +443,63 @@ class TCPProtocolTest(unittest.TestCase):
 
     def test_ping(self):
         tcp = CSA.TCPProtocol()
-        with patch.object(tcp, "command", return_value="") as command:
+        tcp.recv_buf = "+7776FU,T1\n"
+        with patch.object(tcp, "write") as write:
             tcp.ping()
-            command.assert_called_once_with("")
-        with patch.object(tcp, "command", return_value="foo"):
-            with self.assertRaises(ValueError):
-                tcp.ping()
+            write.assert_called_once_with("\n")
+        # Messages for the main thread must not be consumed.
+        self.assertEqual(tcp.recv_buf, "+7776FU,T1\n")
+
+    def test_read_line_skips_responses_to_ping(self):
+        tcp = CSA.TCPProtocol()
+        tcp.recv_buf = "\n\n+7776FU,T1\n\n"
+        self.assertEqual(tcp.wait_server_message(shogi.Board()), (shogi.BLACK, "7g7f", 1.0, None))
+        self.assertIsNone(tcp.read_line(block=False))
+
+    def test_logout_stops_heartbeat(self):
+        tcp = CSA.TCPProtocol("127.0.0.1")
+        self.assertTrue(tcp.heartbeat_thread.is_alive())
+        self.add_response(tcp, "LOGOUT:completed\n")
+        tcp.logout()
+        tcp.heartbeat_thread.join(5)
+        self.assertFalse(tcp.heartbeat_thread.is_alive())
+
+    def test_reopen_stops_previous_heartbeat(self):
+        tcp = CSA.TCPProtocol("127.0.0.1")
+        previous = tcp.heartbeat_thread
+        tcp.open("127.0.0.1")
+        self.addCleanup(tcp.heartbeat_thread.stop)
+        previous.join(5)
+        self.assertFalse(previous.is_alive())
+        self.assertTrue(tcp.heartbeat_thread.is_alive())
+
+
+class CSAHeartbeatTest(unittest.TestCase):
+    def test_ping_repeatedly(self):
+        pinged = threading.Semaphore(0)
+        target = Mock()
+        target.ping.side_effect = pinged.release
+        heartbeat = CSA.CSAHeartbeat(target, 0.001, 0.002)
+        # It must not prevent the process from exiting.
+        self.assertTrue(heartbeat.daemon)
+        heartbeat.start()
+        self.addCleanup(heartbeat.stop)
+        for _ in range(3):
+            self.assertTrue(pinged.acquire(timeout=5))
+
+        heartbeat.stop()
+        heartbeat.join(5)
+        self.assertFalse(heartbeat.is_alive())
+
+    def test_stop_on_socket_error(self):
+        target = Mock()
+        target.ping.side_effect = BrokenPipeError()
+        heartbeat = CSA.CSAHeartbeat(target, 0.001, 0.001)
+        heartbeat.start()
+        self.addCleanup(heartbeat.stop)
+        heartbeat.join(5)
+        self.assertFalse(heartbeat.is_alive())
+        target.ping.assert_called_once_with()
 
 
 class TCPProtocolSocketTest(unittest.TestCase):

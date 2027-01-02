@@ -574,12 +574,17 @@ class Exporter:
 
 class TCPProtocol:
     def __init__(self, host=None, port=0):
+        self.heartbeat_thread = None
+        # The heartbeat thread also writes.
+        self.write_lock = threading.Lock()
         if host:
             self.open(host, port)
 
     def open(self, host, port=0):
         if not port:
             port = DEFAULT_PORT
+        if self.heartbeat_thread:
+            self.heartbeat_thread.stop()
         self.host = host
         self.port = port
 
@@ -613,7 +618,8 @@ class TCPProtocol:
         return line
 
     def write(self, buf):
-        self.socket.sendall(buf.encode("utf-8"))
+        with self.write_lock:
+            self.socket.sendall(buf.encode("utf-8"))
 
     def read(self):
         buf = self.socket.recv(SOCKET_RECV_SIZE).decode("utf-8")
@@ -621,8 +627,11 @@ class TCPProtocol:
         return len(buf)
 
     def read_line(self, block=True):
-        line = self.read_until("\n", block)
-        return line
+        while True:
+            line = self.read_until("\n", block)
+            # Empty lines are responses to ping().
+            if line != "":
+                return line
 
     def read_until(self, target, block=True):
         while 1:
@@ -637,9 +646,9 @@ class TCPProtocol:
                         return None
 
     def ping(self):
-        line = self.command("")
-        if line != "":
-            raise ValueError("Ping return must be empty")
+        # Don't read the response here, because this is called from the heartbeat
+        # thread while the main thread may be waiting for a message.
+        self.write("\n")
 
     login_username_re = re.compile(r"\A[-_0-9A-Za-z]+\Z")
     login_response_re = re.compile(r"\ALOGIN:([-_0-9A-Za-z]+)( OK)?\Z")
@@ -680,6 +689,8 @@ class TCPProtocol:
         line = self.command("LOGOUT")
         if line != "LOGOUT:completed":
             raise ValueError("Logout failed")
+        if self.heartbeat_thread:
+            self.heartbeat_thread.stop()
 
     def wait_match(self, block=True):
         while True:
@@ -807,15 +818,23 @@ class TCPProtocol:
 
 class CSAHeartbeat(threading.Thread):
     def __init__(self, ping_target, sleep_duration, ping_duration):
-        super().__init__()
+        super().__init__(daemon=True)
+        self.stop_event = threading.Event()
         self.ping_timer = 0
         self.ping_target = ping_target
         self.sleep_duration = sleep_duration
         self.ping_duration = ping_duration
 
     def run(self):
-        if self.ping_timer >= self.ping_duration:
-            self.ping_target.ping()
+        while not self.stop_event.wait(self.sleep_duration):
+            self.ping_timer += self.sleep_duration
+            if self.ping_timer >= self.ping_duration:
+                self.ping_timer = 0
+                try:
+                    self.ping_target.ping()
+                except OSError:
+                    # The connection is closed. The main thread gets the error by itself.
+                    return
 
-        self.ping_timer += self.sleep_duration
-        time.sleep(self.sleep_duration)
+    def stop(self):
+        self.stop_event.set()
