@@ -184,6 +184,10 @@ Features
        '7a7b+']
       >>> kif['win']
       'b'
+      >>> kif['headers']['棋戦'] # headers are in Japanese as they are written in the file
+      '順位戦'
+      >>> kif['headers'].get('場所')
+      '東京「将棋会館」'
 
 * Export to KIFs.
 
