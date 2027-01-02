@@ -17,6 +17,7 @@
 
 import collections
 import re
+import select
 import socket
 import threading
 import time
@@ -637,17 +638,25 @@ class TCPProtocol:
             if line != "":
                 return line
 
+    def is_readable(self):
+        """Checks if read() returns without waiting, including when the connection is closed."""
+        return bool(select.select([self.socket], [], [], 0)[0])
+
     def read_until(self, target, block=True):
+        """
+        Reads until the target and returns the string before it.
+        With `block=False`, returns `None` if the target has not arrived yet.
+        Raises `ConnectionError` if the connection is closed.
+        """
         while 1:
             if target in self.recv_buf:
                 (result, self.recv_buf) = self.recv_buf.split(target, 1)
                 return result
             else:
+                if not block and not self.is_readable():
+                    return None
                 if self.read() == 0:
-                    if block:
-                        raise ConnectionError("The connection was closed by the server.")
-                    else:
-                        return None
+                    raise ConnectionError("The connection was closed by the server.")
 
     def ping(self):
         # Don't read the response here, because this is called from the heartbeat

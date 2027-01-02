@@ -444,13 +444,6 @@ class TCPProtocolTest(unittest.TestCase):
                         # Invalid parameters must not be sent.
                         self.assertEqual(command.called, response is not None)
 
-    def test_non_blocking(self):
-        tcp = CSA.TCPProtocol()
-        tcp.recv_buf = "incomplete"
-        self.assertIsNone(tcp.wait_match(block=False))
-        self.assertIsNone(tcp.wait_server_message(shogi.Board(), block=False))
-        self.assertEqual(tcp.recv_buf, "incomplete")
-
     def test_parse_invalid_messages(self):
         tcp = CSA.TCPProtocol()
         for message in ["foo", "+7776FU,5", "%FOO"]:
@@ -473,7 +466,8 @@ class TCPProtocolTest(unittest.TestCase):
         tcp = CSA.TCPProtocol()
         tcp.recv_buf = "\n\n+7776FU,T1\n\n"
         self.assertEqual(tcp.wait_server_message(shogi.Board()), (shogi.BLACK, "7g7f", 1.0, None))
-        self.assertIsNone(tcp.read_line(block=False))
+        tcp.recv_buf += "#WIN\n"
+        self.assertEqual(tcp.read_line(), "#WIN")
 
     def test_logout_stops_heartbeat(self):
         tcp = CSA.TCPProtocol("127.0.0.1")
@@ -586,7 +580,39 @@ class TCPProtocolSocketTest(unittest.TestCase):
                 with patch.object(CSA.time, "sleep", side_effect=AssertionError("Waiting for a closed connection")):
                     with self.assertRaises(ConnectionError):
                         getattr(tcp, method_name)()
-                    self.assertIsNone(tcp.wait_match(block=False))
+                    with self.assertRaises(ConnectionError):
+                        tcp.wait_match(block=False)
+
+    def test_non_blocking(self):
+        client, server = socket.socketpair()
+        self.addCleanup(client.close)
+        self.addCleanup(server.close)
+        # Fail by the timeout instead of waiting forever.
+        client.settimeout(1)
+        tcp = CSA.TCPProtocol()
+        tcp.socket = client
+        tcp.recv_buf = ""
+        board = shogi.Board()
+
+        with self.subTest("nothing has arrived"):
+            self.assertIsNone(tcp.read_line(block=False))
+            self.assertIsNone(tcp.wait_match(block=False))
+            self.assertIsNone(tcp.wait_server_message(board, block=False))
+
+        with self.subTest("a message arrives in parts"):
+            server.sendall(b"+7776")
+            self.assertIsNone(tcp.wait_server_message(board, block=False))
+            server.sendall(b"FU,T1\n")
+            self.assertEqual(tcp.wait_server_message(board, block=False), (shogi.BLACK, "7g7f", 1.0, None))
+
+        with self.subTest("only a response to ping has arrived"):
+            server.sendall(b"\n")
+            self.assertIsNone(tcp.read_line(block=False))
+
+        with self.subTest("game summary"):
+            server.sendall(TEST_SUMMARY_STR.encode("utf-8"))
+            self.assertEqual(tcp.wait_match(block=False)["summary"], TEST_SUMMARY)
+            self.assertIsNone(tcp.wait_match(block=False))
 
     def test_connect(self):
         addresses = [
