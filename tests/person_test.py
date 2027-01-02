@@ -30,5 +30,11 @@ class NameTestCase(unittest.TestCase):
         self.assertTrue(Person.Name.is_ladies_professional("清水　市代 女流名人"))
         self.assertFalse(Person.Name.is_ladies_professional("羽生善治"))
 
+    def test_normalize_ladies_professional_rank(self):
+        for rank in ["女流六段", "女流初段", "女流二段", "女流1級", "女流２級"]:
+            with self.subTest(rank):
+                self.assertEqual(Person.Name.normalize("清水　市代 " + rank), "清水市代")
+                self.assertTrue(Person.Name.is_ladies_professional("清水市代" + rank))
+
     def test_normalize_none(self):
         self.assertIsNone(Person.Name.normalize(None))
