@@ -83,6 +83,9 @@ class Move:
         return self.usi()
 
     def __hash__(self):
+        if not self:
+            # Out of the range of the other moves
+            return 1 << 15
         # 7 bit is enough to represent 81 patterns
         if self.drop_piece_type is None:
             return self.to_square | self.from_square << 7 | self.promotion << 14
