@@ -426,6 +426,20 @@ class BoardTestCase(unittest.TestCase):
                 self.assertNotEqual(board, shogi.Board(other))
         self.assertNotEqual(board, None)
 
+    def test_remove_piece_from_hand(self):
+        board = shogi.Board("4k4/9/9/9/9/9/9/9/4K4 b 2P 1")
+        for _ in range(2):
+            self.assertTrue(board.has_piece_in_hand(shogi.PAWN, shogi.BLACK))
+            board.remove_piece_from_hand(shogi.PAWN, shogi.BLACK)
+
+        sfen = board.sfen()
+        for color, symbol in [(shogi.BLACK, "P"), (shogi.WHITE, "p")]:
+            with self.subTest(symbol):
+                with self.assertRaisesRegex(ValueError, f": {symbol}$"):
+                    board.remove_piece_from_hand(shogi.PAWN, color)
+                self.assertFalse(board.has_piece_in_hand(shogi.PAWN, color))
+        self.assertEqual(board.sfen(), sfen)
+
     def test_peek(self):
         board = shogi.Board()
         board.push_usi("7g7f")

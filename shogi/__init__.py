@@ -705,11 +705,13 @@ class Board:
     def remove_piece_from_hand(self, piece_type, color):
         p = self.pieces_in_hand[color]
         piece_type = PIECE_UNPROMOTED[piece_type]
-        p[piece_type] -= 1
-        if p[piece_type] == 0:
+        count = p[piece_type]
+        if count <= 0:
+            raise ValueError(f"The piece is not in hand: {Piece(piece_type, color)}")
+        elif count == 1:
             del p[piece_type]
-        elif p[piece_type] < 0:
-            raise ValueError(f"The piece is not in hand: {Piece(piece_type, self.turn)}")
+        else:
+            p[piece_type] = count - 1
 
     def has_piece_in_hand(self, piece_type, color):
         piece_type = PIECE_UNPROMOTED[piece_type]
