@@ -967,6 +967,35 @@ class ParserTest(unittest.TestCase):
                 self.assertEqual(result[0]["moves"], ["7g7f"])
                 self.assertEqual(result[0]["win"], win)
 
+    def test_parse_result_line(self):
+        for result_line, win in [
+            ("まで1手で先手の勝ち", "b"),
+            ("まで1手で下手の勝ち", "b"),
+            ("まで1手で後手の勝ち", "w"),
+            ("まで1手で上手の勝ち", "w"),
+        ]:
+            with self.subTest(result_line):
+                result = KIF.Parser.parse_str(f"手合割：平手\n   1 ７六歩(77)\n{result_line}\n")
+                self.assertEqual(result[0]["win"], win)
+
+    def test_parse_pieces_in_hand(self):
+        for pieces, expected in [
+            ("なし", {}),
+            ("飛　金二　歩十八", {shogi.ROOK: 1, shogi.GOLD: 2, shogi.PAWN: 18}),
+            ("飛 歩二 ", {shogi.ROOK: 1, shogi.PAWN: 2}),
+        ]:
+            with self.subTest(pieces):
+                self.assertEqual(KIF.Parser.parse_pieces_in_hand(pieces), expected)
+        with self.assertRaises(KIF.ParserException):
+            KIF.Parser.parse_pieces_in_hand("歩歩歩歩")
+
+    def test_parse_file_invalid(self):
+        with tempfile.TemporaryDirectory() as tempdir:
+            path = os.path.join(tempdir, "test.kif")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("手合割：その他\n")
+            self.assertIsNone(KIF.Parser.parse_file(path))
+
     def test_parse_variations(self):
         # A "+" marks a move with variations. Only the main line is read.
         kif_str = (
@@ -1046,3 +1075,11 @@ class ExporterTest(unittest.TestCase):
                 "win": "b",
             }
             KIF.Exporter.kif(sfen_summary)
+
+    def test_export_winner(self):
+        summary = {"moves": ["7g7f"], "sfen": shogi.STARTING_SFEN, "names": ["foo", "bar"], "win": "b"}
+        self.assertTrue(KIF.Exporter.kif(summary).endswith("まで1手で先手の勝ち\r\n"))
+
+        # Black made the last move, so White cannot win by resignation.
+        with self.assertRaises(KIF.ExporterException):
+            KIF.Exporter.kif({**summary, "win": "w"})
