@@ -16,9 +16,10 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 import os
+import socket
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import shogi
 from shogi import CSA
@@ -227,6 +228,34 @@ class ParserTest(unittest.TestCase):
             with self.assertRaises(UnicodeDecodeError):
                 CSA.Parser.parse_file(path)
 
+    def test_parse_str_illegal_action(self):
+        for end_of_game, win in [("%+ILLEGAL_ACTION", "w"), ("%-ILLEGAL_ACTION", "b")]:
+            with self.subTest(end_of_game):
+                result = CSA.Parser.parse_str("PI\n+\n+7776FU\n" + end_of_game)
+                self.assertEqual(result[0]["win"], win)
+
+    def test_parse_str_positions(self):
+        for name, csa, sfen in [
+            ("handicap", "PI82HI22KA\n-\n", "lnsgkgsnl/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1"),
+            ("pieces", "P+59OU00FU00FU\nP-51OU00KI\n+\n", "4k4/9/9/9/9/9/9/9/4K4 b 2Pg 1"),
+        ]:
+            with self.subTest(name):
+                self.assertEqual(CSA.Parser.parse_str(csa)[0]["sfen"], sfen)
+
+    def test_parse_str_invalid(self):
+        for name, csa in [
+            ("move before the position", "+7776FU\n"),
+            ("special move before the position", "%TORYO\n"),
+            ("multiple matches", "PI\n+\n+7776FU\n/\n"),
+            ("unknown line", "foo\n"),
+            ("unknown position line", "PX\n+\n"),
+            ("remove a wrong piece", "PI82KA\n+\n"),
+            ("remove from a vacant square", "PI55FU\n+\n"),
+        ]:
+            with self.subTest(name):
+                with self.assertRaises(ValueError):
+                    CSA.Parser.parse_str(csa)
+
 
 class ExporterTest(unittest.TestCase):
     def test_sfen_pieces_in_hand(self):
@@ -349,6 +378,108 @@ class TCPProtocolTest(unittest.TestCase):
         self.assertEqual(tcp.parse_server_message("%TORYO,T5", board), (None, None, None, CSA.TORYO))
         self.assertEqual(tcp.parse_server_message("%KACHI,T3", board), (None, None, None, CSA.KACHI))
         self.assertEqual(tcp.parse_server_message("#WIN", board), (None, None, None, CSA.WIN))
+
+    def test_command_format(self):
+        tcp = CSA.TCPProtocol()
+        with patch.object(tcp, "command") as command:
+            tcp.move(shogi.PAWN, shogi.BLACK, shogi.Move.from_usi("7g7f"))
+            command.assert_called_with("+7776FU")
+            # The piece after promotion is sent.
+            tcp.move(shogi.PROM_BISHOP, shogi.WHITE, shogi.Move.from_usi("2b8h+"))
+            command.assert_called_with("-2288UM")
+            tcp.move(shogi.GOLD, shogi.BLACK, shogi.Move.from_usi("G*5b"))
+            command.assert_called_with("+0052KI")
+            tcp.reject()
+            command.assert_called_with("REJECT")
+
+    def test_login_ex(self):
+        tcp = CSA.TCPProtocol()
+        with patch.object(tcp, "command", return_value="LOGIN:username OK") as command:
+            self.assertTrue(tcp.login_ex("username", "password"))
+            command.assert_called_once_with("LOGIN username password x1")
+
+    def test_login_errors(self):
+        for method_name in ["login", "login_ex"]:
+            for name, username, password, response in [
+                ("invalid username", "user name", "password", None),
+                ("invalid password", "username", "pass word", None),
+                ("incorrect", "username", "password", "LOGIN:incorrect"),
+                ("other user", "username", "password", "LOGIN:other OK"),
+                ("garbage", "username", "password", "foo"),
+            ]:
+                with self.subTest(name, method=method_name):
+                    tcp = CSA.TCPProtocol()
+                    with patch.object(tcp, "command", return_value=response) as command:
+                        with self.assertRaises(ValueError):
+                            getattr(tcp, method_name)(username, password)
+                        # Invalid parameters must not be sent.
+                        self.assertEqual(command.called, response is not None)
+
+    def test_non_blocking(self):
+        tcp = CSA.TCPProtocol()
+        tcp.recv_buf = "incomplete"
+        self.assertIsNone(tcp.wait_match(block=False))
+        self.assertIsNone(tcp.wait_server_message(shogi.Board(), block=False))
+        self.assertEqual(tcp.recv_buf, "incomplete")
+
+    def test_parse_invalid_messages(self):
+        tcp = CSA.TCPProtocol()
+        for message in ["foo", "+7776FU,5", "%FOO"]:
+            with self.subTest(message):
+                with self.assertRaises(ValueError):
+                    tcp.parse_server_message(message, shogi.Board())
+        with self.assertRaises(ValueError):
+            tcp.parse_game_summary("BEGIN Game_Summary\nfoo\n")
+
+    def test_ping(self):
+        tcp = CSA.TCPProtocol()
+        with patch.object(tcp, "command", return_value="") as command:
+            tcp.ping()
+            command.assert_called_once_with("")
+        with patch.object(tcp, "command", return_value="foo"):
+            with self.assertRaises(ValueError):
+                tcp.ping()
+
+
+class TCPProtocolSocketTest(unittest.TestCase):
+    def test_command(self):
+        client, server = socket.socketpair()
+        self.addCleanup(client.close)
+        self.addCleanup(server.close)
+        server.settimeout(5)
+        client.settimeout(5)
+        tcp = CSA.TCPProtocol()
+        tcp.socket = client
+        tcp.recv_buf = ""
+
+        # Two lines at once. The second one is kept in the buffer.
+        server.sendall(b"first\nsecond\n")
+        self.assertEqual(tcp.command("FOO"), "first")
+        self.assertEqual(server.recv(16), b"FOO\n")
+        self.assertEqual(tcp.read_line(), "second")
+
+    def test_connect(self):
+        addresses = [
+            (socket.AF_INET6, socket.SOCK_STREAM, 0, "", ("::1", 4081, 0, 0)),
+            (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("127.0.0.1", 4081)),
+        ]
+        with patch.object(CSA.socket, "getaddrinfo", return_value=addresses):
+            with self.subTest("fall back to the next address"):
+                refused, connected = Mock(), Mock()
+                refused.connect.side_effect = ConnectionRefusedError()
+                tcp = CSA.TCPProtocol()
+                with patch.object(CSA.socket, "socket", side_effect=[refused, connected]):
+                    tcp.connect("localhost", 4081)
+                self.assertIs(tcp.socket, connected)
+                refused.close.assert_called_once_with()
+                connected.connect.assert_called_once_with(("127.0.0.1", 4081))
+
+            with self.subTest("all addresses fail"):
+                refused = Mock()
+                refused.connect.side_effect = ConnectionRefusedError()
+                with patch.object(CSA.socket, "socket", return_value=refused):
+                    with self.assertRaises(OSError):
+                        CSA.TCPProtocol().connect("localhost", 4081)
 
 
 if __name__ == "__main__":

@@ -24,3 +24,11 @@ class NameTestCase(unittest.TestCase):
     def test_is_professional(self):
         result = Person.Name.is_professional("羽生　善治 名人・棋聖・王位・王座")
         self.assertTrue(result)
+        self.assertFalse(Person.Name.is_professional("清水市代"))
+
+    def test_is_ladies_professional(self):
+        self.assertTrue(Person.Name.is_ladies_professional("清水　市代 女流名人"))
+        self.assertFalse(Person.Name.is_ladies_professional("羽生善治"))
+
+    def test_normalize_none(self):
+        self.assertIsNone(Person.Name.normalize(None))

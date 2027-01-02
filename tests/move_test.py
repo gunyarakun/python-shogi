@@ -25,6 +25,70 @@ class MoveTestCase(unittest.TestCase):
         move = shogi.Move.from_usi("9a9b")
         self.assertEqual(move.__hash__(), 9)
 
+    def test_usi_round_trip(self):
+        for usi in ["7g7f", "8h2b+", "P*5e", "0000"]:
+            with self.subTest(usi):
+                move = shogi.Move.from_usi(usi)
+                self.assertEqual(move.usi(), usi)
+                self.assertEqual(str(move), usi)
+                self.assertEqual(repr(move), f"Move.from_usi('{usi}')")
+
+    def test_from_usi_invalid(self):
+        for usi in ["", "7g7", "7g7f+5", "7g7f=", "0g7f", "7g7j", "X*5e"]:
+            with self.subTest(usi):
+                with self.assertRaises(ValueError):
+                    shogi.Move.from_usi(usi)
+
+    def test_invalid_arguments(self):
+        for name, args in [
+            ("drop without a piece type", (None, shogi.E5)),
+            ("promoted drop", (None, shogi.E5, True, shogi.PAWN)),
+            ("drop piece type for a move on the board", (shogi.G7, shogi.F7, False, shogi.PAWN)),
+        ]:
+            with self.subTest(name):
+                with self.assertRaises(ValueError):
+                    shogi.Move(*args)
+
+    def test_equality(self):
+        usis = ["8h2b", "8h2b+", "8h3c", "7g7f", "B*2b", "R*2b"]
+        moves = [shogi.Move.from_usi(usi) for usi in usis]
+        # All of them are distinguished from each other, and equal to the same moves.
+        self.assertEqual(len(set(moves)), len(usis))
+        self.assertEqual(moves, [shogi.Move.from_usi(usi) for usi in usis])
+        self.assertNotEqual(moves[0], moves[1])
+        self.assertNotEqual(moves[0], "8h2b")
+
+
+class PieceTestCase(unittest.TestCase):
+    def test_symbol_round_trip(self):
+        for symbol in ["P", "p", "+R", "+r", "K", "k"]:
+            with self.subTest(symbol):
+                piece = shogi.Piece.from_symbol(symbol)
+                self.assertEqual(piece.symbol(), symbol)
+                self.assertEqual(str(piece), symbol)
+                self.assertEqual(piece.color, shogi.BLACK if symbol.isupper() else shogi.WHITE)
+                self.assertEqual(piece.is_promoted(), symbol.startswith("+"))
+
+    def test_from_symbol_invalid(self):
+        for symbol in ["x", "+g", "+K"]:
+            with self.subTest(symbol):
+                with self.assertRaises(ValueError):
+                    shogi.Piece.from_symbol(symbol)
+
+    def test_invalid_arguments(self):
+        with self.assertRaises(ValueError):
+            shogi.Piece(None, shogi.BLACK)
+        with self.assertRaises(ValueError):
+            shogi.Piece(shogi.PAWN, None)
+
+    def test_equality(self):
+        piece = shogi.Piece(shogi.PAWN, shogi.BLACK)
+        self.assertEqual(piece, shogi.Piece.from_symbol("P"))
+        self.assertEqual(hash(piece), hash(shogi.Piece.from_symbol("P")))
+        self.assertNotEqual(piece, shogi.Piece.from_symbol("p"))
+        self.assertNotEqual(piece, shogi.Piece.from_symbol("L"))
+        self.assertNotEqual(piece, "P")
+
 
 if __name__ == "__main__":
     unittest.main()

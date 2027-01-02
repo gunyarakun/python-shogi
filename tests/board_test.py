@@ -15,9 +15,11 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
+import operator
 import unittest
 
 import shogi
+from shogi import KIF
 
 
 class BoardTestCase(unittest.TestCase):
@@ -340,6 +342,173 @@ class BoardTestCase(unittest.TestCase):
             self.assertFalse(move in board.pseudo_legal_moves, usi)
             self.assertFalse(move in board.legal_moves, usi)
         self.assertTrue(shogi.Move.from_usi("B*5e") in board.legal_moves)
+
+    def test_set_sfen_invalid(self):
+        for name, sfen in [
+            ("missing parts", "9/9/9/9/9/9/9/9/9 b -"),
+            ("too few rows", "9/9/9/9/9/9/9/9 b - 1"),
+            ("too few columns", "8/9/9/9/9/9/9/9/9 b - 1"),
+            ("too many columns", "9P/9/9/9/9/9/9/9/9 b - 1"),
+            ("subsequent digits", "45/9/9/9/9/9/9/9/9 b - 1"),
+            ("promoted square", "+9/9/9/9/9/9/9/9/9 b - 1"),
+            ("double promotion", "++P8/9/9/9/9/9/9/9/9 b - 1"),
+            ("promoted gold", "+G8/9/9/9/9/9/9/9/9 b - 1"),
+            ("promoted king", "+k8/9/9/9/9/9/9/9/9 b - 1"),
+            ("unknown piece", "x8/9/9/9/9/9/9/9/9 b - 1"),
+            ("unknown turn", "9/9/9/9/9/9/9/9/9 x - 1"),
+            ("negative move number", "9/9/9/9/9/9/9/9/9 b - -1"),
+        ]:
+            with self.subTest(name):
+                board = shogi.Board()
+                with self.assertRaises(ValueError):
+                    board.set_sfen(sfen)
+                # The position is kept.
+                self.assertEqual(board, shogi.Board())
+
+    def test_is_pseudo_legal_rejects_invalid_moves(self):
+        for name, sfen, usi in [
+            ("null move", shogi.STARTING_SFEN, "0000"),
+            ("vacant source", shogi.STARTING_SFEN, "5e5d"),
+            ("own piece on the destination", shogi.STARTING_SFEN, "9i9g"),
+            ("piece of the other side", shogi.STARTING_SFEN, "3c3d"),
+            ("blocked rook", shogi.STARTING_SFEN, "2h2f"),
+            ("promote a gold", "9/9/4G4/9/9/9/9/9/9 b - 1", "5c5b+"),
+            ("promote a king", "9/9/4K4/9/9/9/9/9/9 b - 1", "5c5b+"),
+            ("promote a promoted piece", "9/9/4+P4/9/9/9/9/9/9 b - 1", "5c5b+"),
+            ("black promotes outside of the zone", "9/9/9/9/4P4/9/9/9/9 b - 1", "5e5d+"),
+            ("white promotes outside of the zone", "9/9/9/9/4p4/9/9/9/9 w - 1", "5e5f+"),
+            ("black pawn must promote", "9/4P4/9/9/9/9/9/9/9 b - 1", "5b5a"),
+            ("white knight must promote", "9/9/9/9/9/4n4/9/9/9 w - 1", "5f4h"),
+            ("drop without a piece in hand", "9/9/9/9/9/9/9/9/9 b P 1", "G*5e"),
+            ("drop a pawn on the last rank", "9/9/9/9/9/9/9/9/9 b P 1", "P*5a"),
+            ("drop a knight on the second last rank", "9/9/9/9/9/9/9/9/9 w n 1", "N*5h"),
+            ("double pawn", "9/9/9/9/9/9/4P4/9/9 b P 1", "P*5e"),
+        ]:
+            with self.subTest(name):
+                board = shogi.Board(sfen)
+                self.assertNotIn(shogi.Move.from_usi(usi), board.pseudo_legal_moves)
+
+    def test_game_over(self):
+        for name, sfen, checkmate, stalemate in [
+            ("starting position", shogi.STARTING_SFEN, False, False),
+            # The gold is protected by the pawn.
+            ("checkmate", "4k4/4G4/4P4/9/9/9/9/9/9 w - 1", True, False),
+            ("check", "4k4/4G4/9/9/9/9/9/9/9 w - 1", False, False),
+            ("stalemate", "k8/2G6/1G7/9/9/9/9/9/9 w - 1", False, True),
+        ]:
+            with self.subTest(name):
+                board = shogi.Board(sfen)
+                self.assertEqual(board.is_checkmate(), checkmate)
+                self.assertEqual(board.is_stalemate(), stalemate)
+                self.assertEqual(board.is_game_over(), checkmate or stalemate)
+                self.assertEqual(bool(board.legal_moves), not (checkmate or stalemate))
+
+    def test_game_over_by_fourfold_repetition(self):
+        board = shogi.Board("4k4/9/9/9/9/9/9/9/4K4 b - 1")
+        for _ in range(3):
+            self.assertFalse(board.is_game_over())
+            for usi in ["5i5h", "5a5b", "5h5i", "5b5a"]:
+                board.push_usi(usi)
+        self.assertTrue(board.is_game_over())
+
+    def test_not_equal(self):
+        sfen = "4k4/9/9/9/9/9/9/9/4K3P b P 1"
+        board = shogi.Board(sfen)
+        self.assertEqual(board, shogi.Board(sfen))
+        for name, other in [
+            ("square", "4k4/9/9/9/9/9/9/9/4K2P1 b P 1"),
+            ("piece type", "4k4/9/9/9/9/9/9/9/4K3L b P 1"),
+            ("piece in hand", "4k4/9/9/9/9/9/9/9/4K3P b 2P 1"),
+            ("turn", "4k4/9/9/9/9/9/9/9/4K3P w P 1"),
+            ("move number", "4k4/9/9/9/9/9/9/9/4K3P b P 2"),
+        ]:
+            with self.subTest(name):
+                self.assertNotEqual(board, shogi.Board(other))
+        self.assertNotEqual(board, None)
+
+    def test_peek(self):
+        board = shogi.Board()
+        board.push_usi("7g7f")
+        board.push_usi("3c3d")
+        self.assertEqual(board.peek(), shogi.Move.from_usi("3c3d"))
+        self.assertEqual(len(board.move_stack), 2)
+
+    def test_str(self):
+        board = shogi.Board("4k4/9/9/9/9/9/9/9/4K+R3 b R2Pg 1")
+        rows = [" .  .  .  .  k  .  .  .  ."] + [" .  .  .  .  .  .  .  .  ."] * 7 + [" .  .  .  .  K +R  .  .  ."]
+        self.assertEqual(str(board), "\n".join(rows) + "\n\n R*1 P*2 g*1")
+
+    def test_kif_str(self):
+        board = shogi.Board("4k4/9/9/9/9/9/9/9/4K+R3 b R2Pg 1")
+        kif_str = """後手の持駒：　金
+  ９ ８ ７ ６ ５ ４ ３ ２ １
++---------------------------+
+| ・ ・ ・ ・v玉 ・ ・ ・ ・|一
+| ・ ・ ・ ・ ・ ・ ・ ・ ・|二
+| ・ ・ ・ ・ ・ ・ ・ ・ ・|三
+| ・ ・ ・ ・ ・ ・ ・ ・ ・|四
+| ・ ・ ・ ・ ・ ・ ・ ・ ・|五
+| ・ ・ ・ ・ ・ ・ ・ ・ ・|六
+| ・ ・ ・ ・ ・ ・ ・ ・ ・|七
+| ・ ・ ・ ・ ・ ・ ・ ・ ・|八
+| ・ ・ ・ ・ 玉 龍 ・ ・ ・|九
++---------------------------+
+先手の持駒：　飛　歩二"""
+        self.assertEqual(board.kif_str(), kif_str)
+        self.assertEqual(KIF.Parser.parse_str(kif_str)[0]["sfen"], board.sfen())
+
+
+class SquareSetTestCase(unittest.TestCase):
+    def test_container(self):
+        squares = shogi.SquareSet(shogi.BB_A9 | shogi.BB_E5 | shogi.BB_I1)
+        self.assertEqual(list(squares), [shogi.A9, shogi.E5, shogi.I1])
+        self.assertEqual(len(squares), 3)
+        self.assertIn(shogi.E5, squares)
+        self.assertNotIn(shogi.A1, squares)
+        self.assertTrue(squares)
+        self.assertFalse(shogi.SquareSet(shogi.BB_VOID))
+
+    def test_comparison(self):
+        squares = shogi.SquareSet(0b101)
+        self.assertTrue(squares == shogi.SquareSet(0b101))
+        self.assertTrue(squares == 0b101)
+        self.assertFalse(squares != shogi.SquareSet(0b101))
+        self.assertTrue(squares != shogi.SquareSet(0b100))
+        self.assertEqual(len({squares, shogi.SquareSet(0b101)}), 1)
+
+    def test_operators(self):
+        a, b = 0b1100, 0b1010
+        for name, op, inplace_op, expected in [
+            ("and", operator.and_, operator.iand, 0b1000),
+            ("or", operator.or_, operator.ior, 0b1110),
+            ("xor", operator.xor, operator.ixor, 0b0110),
+        ]:
+            # Both of a set and a mask are accepted.
+            for other in [shogi.SquareSet(b), b]:
+                with self.subTest(name, other=other):
+                    squares = shogi.SquareSet(a)
+                    self.assertEqual(op(squares, other), expected)
+                    self.assertEqual(squares, a)
+                    self.assertEqual(inplace_op(squares, other), expected)
+                    self.assertEqual(squares, expected)
+
+    def test_shift_and_invert(self):
+        squares = shogi.SquareSet(shogi.BB_A9 | shogi.BB_I1)
+        # Squares out of the board are dropped.
+        self.assertEqual(list(squares << 1), [shogi.A8])
+        self.assertEqual(list(squares >> 1), [shogi.I2])
+        self.assertEqual(~squares, shogi.BB_ALL ^ shogi.BB_A9 ^ shogi.BB_I1)
+
+        squares <<= 1
+        self.assertEqual(list(squares), [shogi.A8])
+        squares >>= 1
+        self.assertEqual(list(squares), [shogi.A9])
+
+    def test_str(self):
+        rows = [". . . . . . . . ."] * 9
+        rows[0] = "1 . . . . . . . ."
+        rows[8] = ". . . . . . . . 1"
+        self.assertEqual(str(shogi.SquareSet(shogi.BB_A9 | shogi.BB_I1)), "\n".join(rows))
 
 
 if __name__ == "__main__":
