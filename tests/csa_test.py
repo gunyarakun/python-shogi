@@ -379,6 +379,8 @@ class TCPProtocolTest(unittest.TestCase):
         self.assertEqual(tcp.parse_server_message("%TORYO,T5", board), (None, None, None, CSA.TORYO))
         self.assertEqual(tcp.parse_server_message("%KACHI,T3", board), (None, None, None, CSA.KACHI))
         self.assertEqual(tcp.parse_server_message("#WIN", board), (None, None, None, CSA.WIN))
+        self.assertEqual(tcp.parse_server_message("#ILLEGAL_ACTION", board), (None, None, None, CSA.ILLEGAL_ACTION))
+        self.assertEqual(CSA.SERVER_MESSAGE_SYMBOLS[CSA.ILLEGAL_ACTION], "ILLEGAL_ACTION")
 
     def test_command_format(self):
         tcp = CSA.TCPProtocol()

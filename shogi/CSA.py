@@ -131,6 +131,8 @@ SERVER_MESSAGE_SYMBOLS = [
     # '%' prefixed
     "TORYO",
     "KACHI",
+    # '#' prefixed, added in the protocol version 1.2.1
+    "ILLEGAL_ACTION",
 ]
 SERVER_MESSAGES = [
     WIN,
@@ -147,6 +149,7 @@ SERVER_MESSAGES = [
     CENSORED,
     TORYO,
     KACHI,
+    ILLEGAL_ACTION,
 ] = range(0, len(SERVER_MESSAGE_SYMBOLS))
 
 
