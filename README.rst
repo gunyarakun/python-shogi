@@ -216,7 +216,8 @@ Features
 
       >>> import shogi.CSA
 
-      >>> csa = shogi.CSA.Parser.parse_str("""PI
+      >>> csa = shogi.CSA.Parser.parse_str("""$EVENT:13th World Computer Shogi Championship
+      ... PI
       ... +
       ... +2726FU
       ... '** 30 -8384FU +2625FU #1234
@@ -234,6 +235,8 @@ Features
       [[1234], []]
       >>> csa['comments']
       [[], ["'*comment"]]
+      >>> csa['headers']
+      {'EVENT': '13th World Computer Shogi Championship'}
 
 * Communicate with a CSA protocol.
 

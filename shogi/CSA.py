@@ -216,6 +216,9 @@ class Parser:
 
         `values`, `pvs`, `nodes` and `comments` in a summary have a list for each
         move because a move can have multiple comments. See `parse_comment()`.
+
+        `headers` has the lines which start with `$` as they are written, e.g.
+        `{"EVENT": "foo"}` for `$EVENT:foo`.
         """
         line_no = 1
 
@@ -232,6 +235,7 @@ class Parser:
         pvs = []
         nodes = []
         comments = []
+        headers = {}
         for line in csa_str.split("\n"):
             floodgate_result = Parser.FLOODGATE_RESULT_RE.match(line)
             if floodgate_result:
@@ -258,8 +262,9 @@ class Parser:
             elif line[0] == "N" and line[1] in COLOR_SYMBOLS:
                 names[COLOR_SYMBOLS.index(line[1])] = line[2:]
             elif line[0] == "$":
-                # Currently just ignoring information
-                pass
+                (key, separator, value) = line[1:].partition(":")
+                if separator:
+                    headers[key] = value.strip()
             elif line[0] == "P":
                 position_lines.append(line)
             elif line[0] in COLOR_SYMBOLS:
@@ -325,6 +330,7 @@ class Parser:
             "pvs": pvs,
             "nodes": nodes,
             "comments": comments,
+            "headers": headers,
         }
         # NOTE: for future support of multiple matches
         return [summary]

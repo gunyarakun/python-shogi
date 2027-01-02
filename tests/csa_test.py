@@ -78,6 +78,14 @@ TEST_CSA_SUMMARY = {
     "pvs": [[["8c8d"]], [["2f2e", "8c8d", "6i7h", "8d8e", "3i3h", "7a7b", "9g9f"]], []],
     "nodes": [[None], [None], []],
     "comments": [[], [], ["'using csa format is a kind of torment!"]],
+    "headers": {
+        "EVENT": "13th World Computer Shogi Championship",
+        "SITE": "KAZUSA ARC",
+        "START_TIME": "2003/05/03 10:30:00",
+        "END_TIME": "2003/05/03 11:11:05",
+        "TIME_LIMIT": "00:25+00",
+        "OPENING": "YAGURA",
+    },
 }
 
 TEST_CSA_V3 = """'CSA encoding=UTF-8
@@ -106,6 +114,7 @@ TEST_CSA_V3_SUMMARY = {
     "pvs": [[["8c8d", "2f2e", "8d8e", "6i7h", "4a3b", "3i3h", "7a7b"]], []],
     "nodes": [[1234], []],
     "comments": [[], ["'*プログラムが読むコメント１行目", "'*プログラムが読むコメント２行目"]],
+    "headers": {"TIME": "900+0+5", "MAX_MOVES": "320"},
 }
 
 TEST_CSA_WITH_PI = """
@@ -132,6 +141,7 @@ TEST_CSA_SUMMARY_WITH_PI = {
     "pvs": [[], []],
     "nodes": [[], []],
     "comments": [[], []],
+    "headers": {"START_TIME": "2020/05/04 12:40:52"},
 }
 
 
@@ -228,6 +238,24 @@ class ParserTest(unittest.TestCase):
                 f.write(b"N+\x81\x00\n")
             with self.assertRaises(UnicodeDecodeError):
                 CSA.Parser.parse_file(path)
+
+    def test_parse_str_headers(self):
+        for name, csa, expected in [
+            ("no headers", "PI\n+\n", {}),
+            ("empty value", "$EVENT:\nPI\n+\n", {"EVENT": ""}),
+            ("colons and spaces", "$SITE: foo:bar \nPI\n+\n", {"SITE": "foo:bar"}),
+            (
+                "time for each player",
+                "$TIME+:900+0+5\n$TIME-:600+0+5\nPI\n+\n",
+                {"TIME+": "900+0+5", "TIME-": "600+0+5"},
+            ),
+            # It was ignored, so it must not be an error.
+            ("without a colon", "$FOO\nPI\n+\n", {}),
+            ("comment", "'$EVENT:foo\nPI\n+\n", {}),
+            ("next game", "$EVENT:foo\nPI\n+\n%CHUDAN\n/\n$EVENT:bar\n", {"EVENT": "foo"}),
+        ]:
+            with self.subTest(name):
+                self.assertEqual(CSA.Parser.parse_str(csa)[0]["headers"], expected)
 
     def test_parse_str_illegal_action(self):
         for end_of_game, win in [("%+ILLEGAL_ACTION", "w"), ("%-ILLEGAL_ACTION", "b")]:
