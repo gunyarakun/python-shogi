@@ -967,6 +967,29 @@ class ParserTest(unittest.TestCase):
                 self.assertEqual(result[0]["moves"], ["7g7f"])
                 self.assertEqual(result[0]["win"], win)
 
+    def test_parse_variations(self):
+        # A "+" marks a move with variations. Only the main line is read.
+        kif_str = (
+            "手合割：平手\n"
+            "   1 ７六歩(77)   ( 0:01/00:00:01)\n"
+            "   2 ３四歩(33)   ( 0:01/00:00:01)+\n"
+            "   3 ２六歩(27)+\n"
+            "   4 投了         ( 0:01/00:00:02)\n"
+            "まで3手で先手の勝ち\n"
+            "\n"
+            "変化：3手\n"
+            "   3 ６六歩(67)\n"
+            "   4 ８四歩(83)\n"
+            "   5 投了\n"
+            "\n"
+            "変化：2手\n"
+            "   2 ８四歩(83)   ( 0:01/00:00:01)\n"
+            "   3 中断\n"
+        )
+        result = KIF.Parser.parse_str(kif_str)
+        self.assertEqual(result[0]["moves"], ["7g7f", "3c3d", "2g2f"])
+        self.assertEqual(result[0]["win"], "b")
+
     def test_parse_file(self):
         try:
             tempdir = tempfile.mkdtemp()

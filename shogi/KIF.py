@@ -29,7 +29,7 @@ class ParserException(Exception):
 
 class Parser:
     MOVE_RE = re.compile(
-        r"\A *[0-9]+\s+(中断|投了|持将棋|千日手|詰み|切れ負け|反則勝ち|反則負け|入玉勝ち|(([１２３４５６７８９])([零一二三四五六七八九])|同　)([歩香桂銀金角飛玉と杏圭全馬龍])(打|(成?)\(([0-9])([0-9])\)))\s*(\([ /:0-9]+\))?\s*\Z"
+        r"\A *[0-9]+\s+(中断|投了|持将棋|千日手|詰み|切れ負け|反則勝ち|反則負け|入玉勝ち|(([１２３４５６７８９])([零一二三四五六七八九])|同　)([歩香桂銀金角飛玉と杏圭全馬龍])(打|(成?)\(([0-9])([0-9])\)))\s*(\([ /:0-9]+\))?\s*\+?\s*\Z"
     )
 
     HANDYCAP_SFENS = {
@@ -236,6 +236,9 @@ class Parser:
                     sfen = ""
             elif custom_sfen:
                 sfen = "".join((sfen, Parser.parse_board_line(line), "/"))
+            elif line.startswith("変化："):
+                # Variations follow the main line, and only the main line is supported
+                break
             elif "：" in line:
                 (key, value) = line.split("：", 1)
                 value = value.rstrip("　")
