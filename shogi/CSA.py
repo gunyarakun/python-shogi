@@ -361,6 +361,8 @@ class Parser:
                 collections.Counter(),
                 collections.Counter(),
             ],
+            # Moves from the position, e.g. +2726FU,T12
+            "moves": [],
         }
         for line in position_block_lines:
             if line[0] != "P":
@@ -371,7 +373,7 @@ class Parser:
                         position["current_turn"] = color
                     else:
                         # move
-                        raise NotImplementedError("TODO: parse moves")
+                        position["moves"].append(line)
                 else:
                     raise ValueError(f"Invalid position line: {line}")
             elif line[1] in COLOR_SYMBOLS:
@@ -801,12 +803,25 @@ class TCPProtocol:
             else:
                 raise ValueError(f"Invalid game summary line: {line}")
 
-        sfen = Exporter.sfen(position["pieces"], position["pieces_in_hand"], to_move_color_str, 1)
+        # To_Move is the turn after the moves.
+        turn_str = position["moves"][0][0] if position["moves"] else to_move_color_str
+        sfen = Exporter.sfen(position["pieces"], position["pieces_in_hand"], turn_str, 1)
+
+        moves = []
+        consumed_times = []
+        board = shogi.Board(sfen)
+        for line in position["moves"]:
+            (_, usi, consumed_time, _) = self.parse_server_message(line, board)
+            board.push_usi(usi)
+            moves.append(usi)
+            consumed_times.append(consumed_time)
 
         summary = {
             "names": names,
+            # The position before the moves
             "sfen": sfen,
-            "moves": [],
+            "moves": moves,
+            "consumed_times": consumed_times,
             "time": time_summary,
         }
 

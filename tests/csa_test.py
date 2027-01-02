@@ -269,6 +269,7 @@ TEST_SUMMARY = {
     "names": ["kiki_no_onaka_black", "kiki_no_omata_white"],
     "sfen": "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
     "moves": [],
+    "consumed_times": [],
     "time": {"Time_Unit": "1sec", "Total_Time": "900", "Byoyomi": "0", "Least_Time_Per_Move": "1"},
 }
 
@@ -338,6 +339,52 @@ class TCPProtocolTest(unittest.TestCase):
         self.add_response(tcp, TEST_SUMMARY_STR)
         game_summary = tcp.wait_match()
         self.assertEqual(game_summary, {"summary": TEST_SUMMARY, "my_color": shogi.WHITE})
+
+    def test_wait_match_with_moves(self):
+        white_first_sfen = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1"
+        for name, to_move, position, sfen, moves, times, final_sfen in [
+            (
+                "example in the protocol",
+                "+",
+                "+\n+2726FU,T12\n-3334FU,T6\n",
+                TEST_SUMMARY["sfen"],
+                ["2g2f", "3c3d"],
+                [12.0, 6.0],
+                "lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL b - 3",
+            ),
+            (
+                # To_Move is the turn after the moves, not that of the first move.
+                "promotion and odd number of moves",
+                "-",
+                "+\n+7776FU,T1\n-3334FU,T2\n+8822UM,T3\n",
+                TEST_SUMMARY["sfen"],
+                ["7g7f", "3c3d", "8h2b+"],
+                [1.0, 2.0, 3.0],
+                "lnsgkgsnl/1r5+B1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/7R1/LNSGKGSNL w B 4",
+            ),
+            (
+                "white moves first, without consumed time",
+                "+",
+                "-\n-3334FU\n",
+                white_first_sfen,
+                ["3c3d"],
+                [None],
+                "lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 2",
+            ),
+        ]:
+            with self.subTest(name):
+                tcp = CSA.TCPProtocol()
+                tcp.recv_buf = TEST_SUMMARY_STR.replace("To_Move:+", "To_Move:" + to_move).replace(
+                    "+\nEND Position", position + "END Position"
+                )
+                summary = tcp.wait_match()["summary"]
+                self.assertEqual(summary, {**TEST_SUMMARY, "sfen": sfen, "moves": moves, "consumed_times": times})
+
+                board = shogi.Board(summary["sfen"])
+                for usi in summary["moves"]:
+                    self.assertIn(shogi.Move.from_usi(usi), board.legal_moves)
+                    board.push_usi(usi)
+                self.assertEqual(board.sfen(), final_sfen)
 
     def test_match(self):
         tcp = CSA.TCPProtocol("127.0.0.1")
