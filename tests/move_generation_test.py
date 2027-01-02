@@ -277,6 +277,28 @@ class MoveGenerationTestCase(unittest.TestCase):
                 actual = shogi.bit_scan(b, n)
                 self.assertEqual(None if actual == -1 else actual, expected)
 
+    def test_contains(self):
+        # `move in board.legal_moves` agrees with the generated moves, also for
+        # moves and drops to any square.
+        rng = random.Random(4)
+        boards = [shogi.Board(sfen) for sfen in POSITIONS[:4]] + [random_board(rng) for _ in range(10)]
+        for board in boards:
+            sfen = board.sfen()
+            pseudo_legal_moves = set(board.generate_pseudo_legal_moves())
+            legal_moves = set(board.generate_legal_moves())
+            moves = [
+                shogi.Move(None, to_square, False, piece_type)
+                for to_square in shogi.SQUARES
+                for piece_type in range(shogi.PAWN, shogi.KING)
+            ]
+            for from_square in shogi.SQUARES:
+                if board.occupied[board.turn] & shogi.BB_SQUARES[from_square]:
+                    moves += [shogi.Move(from_square, to_square) for to_square in shogi.SQUARES]
+                    moves += [shogi.Move(from_square, to_square, True) for to_square in shogi.SQUARES]
+            for move in moves:
+                self.assertEqual(move in board.pseudo_legal_moves, move in pseudo_legal_moves, (sfen, move))
+                self.assertEqual(move in board.legal_moves, move in legal_moves, (sfen, move))
+
 
 if __name__ == "__main__":
     unittest.main()

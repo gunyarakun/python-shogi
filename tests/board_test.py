@@ -329,6 +329,18 @@ class BoardTestCase(unittest.TestCase):
         with self.assertRaises(ValueError):
             board.push_usi_position_cmd("position moves")
 
+    def test_drop_on_occupied_square(self):
+        # Black has a bishop in hand after 7g7f 3c3d 8h2b+ 3a2b.
+        board = shogi.Board("lnsgkg1nl/1r5s1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/7R1/LNSGKGSNL b Bb 5")
+        # The white king, a white silver and a black pawn.
+        for usi in ("B*5a", "B*2b", "B*7f"):
+            move = shogi.Move.from_usi(usi)
+            self.assertFalse(board.is_pseudo_legal(move), usi)
+            self.assertFalse(board.is_legal(move), usi)
+            self.assertFalse(move in board.pseudo_legal_moves, usi)
+            self.assertFalse(move in board.legal_moves, usi)
+        self.assertTrue(shogi.Move.from_usi("B*5e") in board.legal_moves)
+
 
 if __name__ == "__main__":
     unittest.main()
