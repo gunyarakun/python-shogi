@@ -1909,14 +1909,11 @@ class SquareSet:
     def __eq__(self, other):
         try:
             return int(self) == int(other)
-        except ValueError:
+        except (TypeError, ValueError):
             return False
 
     def __ne__(self, other):
-        try:
-            return int(self) != int(other)
-        except ValueError:
-            return False
+        return not self.__eq__(other)
 
     def __len__(self):
         return pop_count(self.mask)
