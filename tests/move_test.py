@@ -25,6 +25,11 @@ class MoveTestCase(unittest.TestCase):
         move = shogi.Move.from_usi("9a9b")
         self.assertEqual(move.__hash__(), 9)
 
+    def test_hash_null_move(self):
+        null = shogi.Move.null()
+        self.assertEqual(hash(null), hash(shogi.Move.from_usi("0000")))
+        self.assertEqual(len({null, shogi.Move.null(), shogi.Move.from_usi("7g7f")}), 2)
+
     def test_usi_round_trip(self):
         for usi in ["7g7f", "8h2b+", "P*5e", "0000"]:
             with self.subTest(usi):
