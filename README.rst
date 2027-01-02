@@ -197,17 +197,17 @@ Features
       '７六歩(77)'
 
       >>> sfen_summary = {'moves': ['7g7f', '3c3d'], 'sfen': 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1', 'names': ['羽生善治', '藤井猛'], 'win': 'w'}
-      >>> shogi.KIF.Exporter.kif(sfen_summary)
-      開始日時： \r
-      終了日時： \r
-      手合割：平手\r
-      先手：羽生善治\r
-      後手：藤井猛\r
-      手数----指手---------消費時間-- \r
-      1 ７六歩(77) \r
-      2 ３四歩(33) \r
-      3 投了 \r
-      まで2手で後手の勝ち\r
+      >>> print(shogi.KIF.Exporter.kif(sfen_summary)) # doctest: +NORMALIZE_WHITESPACE
+      開始日時：
+      終了日時：
+      手合割：平手
+      先手：羽生善治
+      後手：藤井猛
+      手数----指手---------消費時間--
+      1 ７六歩(77)
+      2 ３四歩(33)
+      3 投了
+      まで2手で後手の勝ち
 
 * Read CSAs with evaluation values, principal variations, the number of nodes and comments for each move. They are
   written by floodgate, and defined in `CSA V3.0 <http://www2.computer-shogi.org/protocol/record_v3.html>`_.
