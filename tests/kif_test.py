@@ -889,23 +889,27 @@ TEST_KIF_CUSTOM_BOARD_RESULT = {
 }
 
 
+def without_headers(summary):
+    return {key: value for key, value in summary.items() if key != "headers"}
+
+
 class ParserTest(unittest.TestCase):
     def test_parse_str(self):
         result = KIF.Parser.parse_str(TEST_KIF_STR)
-        self.assertEqual(result[0], TEST_KIF_RESULT)
+        self.assertEqual(without_headers(result[0]), TEST_KIF_RESULT)
 
     def test_parse_str_with_time(self):
         result = KIF.Parser.parse_str(TEST_KIF_STR_WITH_TIME)
-        self.assertEqual(result[0], TEST_KIF_WITH_TIME_RESULT)
+        self.assertEqual(without_headers(result[0]), TEST_KIF_WITH_TIME_RESULT)
 
     def test_parse_str_81dojo(self):
         result = KIF.Parser.parse_str(TEST_KIF_81DOJO)
-        self.assertEqual(result[0], TEST_KIF_81DOJO_RESULT)
+        self.assertEqual(without_headers(result[0]), TEST_KIF_81DOJO_RESULT)
 
     def test_parse_custom_board(self):
         for test_str in [TEST_KIF_CUSTOM_BOARD, TEST_KIF_CUSTOM_BOARD_SHOGI_GUI]:
             result = KIF.Parser.parse_str(test_str)
-            self.assertEqual(result[0], TEST_KIF_CUSTOM_BOARD_RESULT)
+            self.assertEqual(without_headers(result[0]), TEST_KIF_CUSTOM_BOARD_RESULT)
             board = shogi.Board(result[0]["sfen"])
             self.assertEqual(board.sfen(), result[0]["sfen"])
             self.assertEqual(board.turn, shogi.BLACK)
@@ -947,7 +951,7 @@ class ParserTest(unittest.TestCase):
     def test_parse_custom_board_handicap_other(self):
         kif_other = TEST_KIF_CUSTOM_BOARD.replace("手合割：平手　　", "手合割：その他")
         result = KIF.Parser.parse_str(kif_other)
-        self.assertEqual(result[0], TEST_KIF_CUSTOM_BOARD_RESULT)
+        self.assertEqual(without_headers(result[0]), TEST_KIF_CUSTOM_BOARD_RESULT)
 
         with self.assertRaises(KIF.ParserException):
             KIF.Parser.parse_str("手合割：その他\n")
@@ -966,6 +970,61 @@ class ParserTest(unittest.TestCase):
                 result = KIF.Parser.parse_str(kif_str)
                 self.assertEqual(result[0]["moves"], ["7g7f"])
                 self.assertEqual(result[0]["win"], win)
+
+    def test_parse_headers(self):
+        for name, kif_str, expected in [
+            (
+                "Kifu for Windows",
+                TEST_KIF_STR_WITH_TIME,
+                {
+                    "対局ID": "1234",
+                    "開始日時": "2013/08/08 09:00",
+                    "終了日時": "2013/08/09 17:40",
+                    "表題": "王位戦",
+                    "棋戦": "第５４期王位戦七番勝負　第４局",
+                    "持ち時間": "各８時間",
+                    "消費時間": "78▲452△442",
+                    "場所": "ホテル日航福岡",
+                    "図": "投了",
+                    "手合割": "平手",
+                    "先手": "行方尚史",
+                    "後手": "羽生善治",
+                    "先手省略名": "行方",
+                    "後手省略名": "羽生",
+                },
+            ),
+            (
+                "81Dojo",
+                TEST_KIF_81DOJO,
+                {
+                    "開始日時": "2020/12/31",
+                    "場所": "81Dojo",
+                    "持ち時間": "0分+10秒",
+                    "手合割": "平手",
+                    "先手": "KikiNoOmata",
+                    "後手": "XiaoNoOmata",
+                },
+            ),
+            (
+                # The file name in a line which starts with "#" and comments are not headers.
+                "custom board",
+                TEST_KIF_CUSTOM_BOARD,
+                {
+                    "棋戦": "１手詰",
+                    "戦型": "なし",
+                    "手合割": "平手",
+                    "後手の持駒": "飛　角　金四　銀三　桂四　香三　歩十七",
+                    "先手の持駒": "なし",
+                    "先手": "大内延介",
+                    "後手": "最新詰将棋２００選",
+                },
+            ),
+            ("empty value", "備考： \n掲載：foo：bar\n", {"備考": "", "掲載": "foo：bar"}),
+            ("after a move", "棋戦：foo\n   1 ７六歩(77)\n備考：bar\n", {"棋戦": "foo"}),
+            ("no headers", "   1 ７六歩(77)\n", {}),
+        ]:
+            with self.subTest(name):
+                self.assertEqual(KIF.Parser.parse_str(kif_str)[0]["headers"], expected)
 
     def test_parse_result_line(self):
         for result_line, win in [
@@ -1028,21 +1087,21 @@ class ParserTest(unittest.TestCase):
             with open(path, "w", encoding="cp932") as f:
                 f.write(TEST_KIF_STR)
             result = KIF.Parser.parse_file(path)
-            self.assertEqual(result[0], TEST_KIF_RESULT)
+            self.assertEqual(without_headers(result[0]), TEST_KIF_RESULT)
 
             # utf-8
             path = os.path.join(tempdir, "test2.kif")
             with open(path, "w", encoding="utf-8") as f:
                 f.write(TEST_KIF_STR)
             result = KIF.Parser.parse_file(path)
-            self.assertEqual(result[0], TEST_KIF_RESULT)
+            self.assertEqual(without_headers(result[0]), TEST_KIF_RESULT)
 
             # utf-8 (BOM)
             path = os.path.join(tempdir, "test3.kif")
             with open(path, "w", encoding="utf-8-sig") as f:
                 f.write(TEST_KIF_STR)
             result = KIF.Parser.parse_file(path)
-            self.assertEqual(result[0], TEST_KIF_RESULT)
+            self.assertEqual(without_headers(result[0]), TEST_KIF_RESULT)
 
             # .kif with custom starting position
             for test_str in [TEST_KIF_CUSTOM_BOARD, TEST_KIF_CUSTOM_BOARD_SHOGI_GUI]:
@@ -1050,7 +1109,7 @@ class ParserTest(unittest.TestCase):
                 with open(path, "w", encoding="cp932") as f:
                     f.write(test_str)
                 result = KIF.Parser.parse_file(path)
-                self.assertEqual(result[0], TEST_KIF_CUSTOM_BOARD_RESULT)
+                self.assertEqual(without_headers(result[0]), TEST_KIF_CUSTOM_BOARD_RESULT)
 
         finally:
             shutil.rmtree(tempdir)
@@ -1059,7 +1118,7 @@ class ParserTest(unittest.TestCase):
 class ExporterTest(unittest.TestCase):
     def test_parse_str(self):
         result = KIF.Parser.parse_str(TEST_KIF_EXPORTED_TO_KIF)
-        self.assertEqual(result[0], TEST_KIF_RESULT)
+        self.assertEqual(without_headers(result[0]), TEST_KIF_RESULT)
 
     def test_export_to_kif(self):
         result = KIF.Exporter.kif(TEST_KIF_RESULT)

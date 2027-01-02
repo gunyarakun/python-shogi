@@ -212,6 +212,8 @@ class Parser:
         line_no = 1
 
         names = [None, None]
+        # Headers before the moves as they are written, e.g. {"棋戦": "順位戦"}
+        headers = {}
         pieces_in_hand = [{}, {}]
         initial_turn = shogi.BLACK
         current_turn = shogi.BLACK
@@ -241,6 +243,8 @@ class Parser:
                 break
             elif "：" in line:
                 (key, value) = line.split("：", 1)
+                if not moves and not line.startswith("#"):
+                    headers[key] = value.strip(" 　")
                 value = value.rstrip("　")
                 if key == "先手" or key == "下手":  # sente or shitate
                     # Blacks's name
@@ -300,7 +304,7 @@ class Parser:
         if len(sfen.split(" ")) == 1:
             sfen = Parser.complete_custom_sfen(sfen, pieces_in_hand, initial_turn)
 
-        summary = {"names": names, "sfen": sfen, "moves": moves, "win": win}
+        summary = {"names": names, "sfen": sfen, "moves": moves, "win": win, "headers": headers}
 
         # NOTE: for the same interface with CSA parser
         return [summary]
