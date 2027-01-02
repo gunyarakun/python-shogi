@@ -1285,6 +1285,10 @@ class Board:
             if move.promotion:
                 return False
 
+            # Destination square must be vacant.
+            if self.occupied.bits & to_mask:
+                return False
+
             # Have a piece in hand
             if not self.has_piece_in_hand(move.drop_piece_type, self.turn):
                 return False
