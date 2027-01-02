@@ -401,6 +401,23 @@ class TCPProtocolTest(unittest.TestCase):
             self.assertTrue(tcp.login_ex("username", "password"))
             command.assert_called_once_with("LOGIN username password x1")
 
+    def test_resign(self):
+        for name, response in [
+            ("resign", "%TORYO,T4\n#RESIGN\n#LOSE\n"),
+            ("response to ping", "\n%TORYO,T4\n#RESIGN\n\n#LOSE\n"),
+            # The game ended before the server received the resignation.
+            ("time up", "#TIME_UP\n#LOSE\n"),
+            ("max moves", "#MAX_MOVES\n#CENSORED\n"),
+            ("suspended", "#CHUDAN\n"),
+        ]:
+            with self.subTest(name):
+                tcp = CSA.TCPProtocol()
+                # The next game starts in the same connection.
+                tcp.recv_buf = response + TEST_SUMMARY_STR
+                tcp.resign()
+                self.assertEqual(tcp.recv_buf, TEST_SUMMARY_STR)
+                self.assertEqual(tcp.wait_match()["summary"], TEST_SUMMARY)
+
     def test_logout(self):
         tcp = CSA.TCPProtocol()
         with patch.object(tcp, "command", return_value="LOGOUT:completed") as command:
