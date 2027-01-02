@@ -27,7 +27,6 @@ DEFAULT_PORT = 4081
 PING_SLEEP_DURATION = 1
 PING_DURATION = 60
 SOCKET_RECV_SIZE = 4096
-BLOCK_RECV_SLEEP_DURATION = 0.1
 
 COLOR_SYMBOLS = ["+", "-"]
 PIECE_SYMBOLS = ["* ", "FU", "KY", "KE", "GI", "KI", "KA", "HI", "OU", "TO", "NY", "NK", "NG", "UM", "RY"]
@@ -646,7 +645,7 @@ class TCPProtocol:
             else:
                 if self.read() == 0:
                     if block:
-                        time.sleep(BLOCK_RECV_SLEEP_DURATION)
+                        raise ConnectionError("The connection was closed by the server.")
                     else:
                         return None
 

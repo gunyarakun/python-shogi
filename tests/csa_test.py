@@ -560,6 +560,34 @@ class TCPProtocolSocketTest(unittest.TestCase):
         self.assertEqual(server.recv(16), b"FOO\n")
         self.assertEqual(tcp.read_line(), "second")
 
+    def test_closed_by_server(self):
+        for name, method_name, sent, received in [
+            ("no message", "read_line", b"", None),
+            ("incomplete message", "read_line", b"+7776FU", None),
+            ("after a message", "read_line", b"#CHUDAN\n", "#CHUDAN"),
+            ("game summary", "wait_match", b"BEGIN Game_Summary\n", None),
+            ("resignation", "resign", b"", None),
+        ]:
+            with self.subTest(name):
+                client, server = socket.socketpair()
+                self.addCleanup(client.close)
+                self.addCleanup(server.close)
+                client.settimeout(5)
+                tcp = CSA.TCPProtocol()
+                tcp.socket = client
+                tcp.recv_buf = ""
+                server.sendall(sent)
+                # Close only the sending side, so that the client can still write.
+                server.shutdown(socket.SHUT_WR)
+
+                if received is not None:
+                    self.assertEqual(tcp.read_line(), received)
+                # Fail instead of waiting forever.
+                with patch.object(CSA.time, "sleep", side_effect=AssertionError("Waiting for a closed connection")):
+                    with self.assertRaises(ConnectionError):
+                        getattr(tcp, method_name)()
+                    self.assertIsNone(tcp.wait_match(block=False))
+
     def test_connect(self):
         addresses = [
             (socket.AF_INET6, socket.SOCK_STREAM, 0, "", ("::1", 4081, 0, 0)),
