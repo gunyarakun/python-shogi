@@ -18,6 +18,9 @@ while True:
     sfen = game_summary['summary']['sfen']
     my_color = game_summary['my_color']
     board = shogi.Board(sfen)
+    # The game can be started from the middle.
+    for usi in game_summary['summary']['moves']:
+        board.push_usi(usi)
     ct.agree()
 
     while True:
