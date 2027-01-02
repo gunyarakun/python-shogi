@@ -678,7 +678,7 @@ class TCPProtocol:
 
     def logout(self):
         line = self.command("LOGOUT")
-        if line == "LOGOUT:completed":
+        if line != "LOGOUT:completed":
             raise ValueError("Logout failed")
 
     def wait_match(self, block=True):

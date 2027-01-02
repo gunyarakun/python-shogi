@@ -398,6 +398,15 @@ class TCPProtocolTest(unittest.TestCase):
             self.assertTrue(tcp.login_ex("username", "password"))
             command.assert_called_once_with("LOGIN username password x1")
 
+    def test_logout(self):
+        tcp = CSA.TCPProtocol()
+        with patch.object(tcp, "command", return_value="LOGOUT:completed") as command:
+            tcp.logout()
+            command.assert_called_once_with("LOGOUT")
+        with patch.object(tcp, "command", return_value="foo"):
+            with self.assertRaises(ValueError):
+                tcp.logout()
+
     def test_login_errors(self):
         for method_name in ["login", "login_ex"]:
             for name, username, password, response in [
